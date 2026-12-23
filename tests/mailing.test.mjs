@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readSheet } from 'read-excel-file/node'
+import { mailingBlob } from '../web/src/api/mailingBooks.js'
 import { mailRows, mailingAddress, jdShippingText, shippingHeaders, shippingRow } from '../web/src/mailing.js'
 
 test('名单只读取三列，兼容旧表头，合并重复工号，保留不同工号的同名员工',()=>{
@@ -41,4 +43,24 @@ test('京东复制列是同一行纯文本，只包含收件人、手机和地�
   assert.equal(jdShippingText({...data,address:'示例路8号 1/2层'}),'收件乙 13800000000 广东省广州市天河区示例路8号 1/2层')
   assert.equal(shippingRow(data)[1],'000011')
   assert.equal(shippingRow(data)[4],'13800000000')
+})
+
+test('重新打开实际导出的 xlsx，复制列与单条复制一致，保留前导零和纯文本',async()=>{
+  const rows=[{
+    employee_name:'测试甲',employee_no:'00001234',department:'=1+1',recipient:'收件乙',
+    phone:'13800000000',region:'广东省 广州市 天河区',address:'广东省广州市天河区示例路1号',
+    submitted_at:'2026-12-23T00:00:00Z'
+  },{
+    employee_name:'测试乙',employee_no:'00001111',department:'第二组',recipient:'收件丙',
+    phone:'13900000000',region:'示例市示例区',address:'南街3号 2栋',
+    submitted_at:'2026-12-23T01:00:00Z'
+  }]
+  const read=async template=>readSheet(Buffer.from(await (await mailingBlob(template,rows)).arrayBuffer()))
+  const [head,...data]=await read(false)
+  assert.deepEqual(head,shippingHeaders)
+  assert.deepEqual(data,rows.map(shippingRow))
+  assert.equal(data[0][8],'收件乙 13800000000 广东省广州市天河区示例路1号')
+  const [labels,...blank]=await read(true)
+  assert.deepEqual(labels,['姓名','工号','部门'])
+  assert.ok(blank.flat().every(value=>!value))
 })
