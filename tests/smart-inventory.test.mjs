@@ -20,12 +20,13 @@ function checked(text,mode='NEW',overrides={}){
 test('每个灰字示例都能填出有效明细，保留所选出入库类型',()=>{
   const example=(mode,kind)=>{
     const [guide,sample]=inventoryPrompt(mode,kind).split('\n')
-    assert.match(guide,/品名.*数量.*单位/)
+    assert.match(guide,/品名.*数量/)
+    assert.doesNotMatch(guide,/单位|编码|库位|预警/)
     assert.match(sample,/^例如　.+/)
     return sample.slice(3)
   }
   const created=read(example('NEW')).rows
-  assert.deepEqual(created.map(info),[['保温杯','蓝色',20,'个','']])
+  assert.deepEqual(created.map(info),[['保温杯','蓝色',20,'','']])
   for(const [mode,kinds] of [['IN',inbound],['OUT',outbound]]){
     for(const kind of kinds){
       const text=example(mode,kind)
@@ -51,8 +52,8 @@ test('one sentence fills several items with distinct specs, locations and units'
 test('structured and conversational fields produce only supported database fields',()=>{
   const entry=checked('名称：咖啡杯 规格：蓝色 500ml 数量：20 单位：个 库位：A-03 预警：5 分类：饮具 编码：mug-001 备注：备用 可作奖品：是')
   assert.deepEqual(entry.invalid,[])
-  assert.deepEqual(entry.payload,{rows:[{name:'咖啡杯（蓝色 500ml）',unit:'个',opening:20,location:'A-03',threshold:5,
-    sku:'MUG-001',category:'饮具',note:'备用',for_prize:true}]})
+  assert.deepEqual(entry.payload,{rows:[{name:'咖啡杯（蓝色 500ml）',opening:20,
+    category:'饮具',note:'备用',for_prize:true}]})
   const row=read('钥匙扣，蓝色，中号，三十枚，分类文具，安全库存为10枚，放B-01，不做奖品，备注：新到货').rows[0]
   assert.deepEqual(info(row),['钥匙扣','蓝色 中号',30,'枚','B-01'])
   assert.deepEqual([row.threshold,row.category,row.for_prize,row.note],[10,'文具',false,'新到货'])
@@ -106,7 +107,7 @@ test('shared source, purpose and per-line recipient overrides do not mix',()=>{
     {itemId:1,quantity:20,revision:9,party:'文创供应商',note:'节庆备货'},
     {itemId:2,quantity:30,revision:9,party:'文创供应商',note:'节庆备货'}
   ]})
-  assert.equal(res.summary,'20 个、30 枚')
+  assert.equal(res.summary,'数量合计 50')
   const out=checked('综合管理部领了帆布袋2个、冰箱贴4枚，用于年会','OUT')
   assert.deepEqual(out.invalid,[])
   assert.deepEqual(out.lines.map(l=>l.after.available),[16,14])
@@ -120,8 +121,8 @@ test('shared source, purpose and per-line recipient overrides do not mix',()=>{
 test('no automatic conversion, use of reserved stock or silent duplicate merging',()=>{
   const use=(text,opts)=>checked(text,'OUT',{party:'活动组',...opts})
   const mismatch=use('帆布袋2箱')
-  assert.match(mismatch.invalid[0].errors.join(),/单位/)
-  const confirmed={...mismatch.lines[0].row,quantity:4,unitConfirmed:true}
+  assert.match(mismatch.invalid[0].errors.join(),/总数/)
+  const confirmed={...mismatch.lines[0].row,quantity:4}
   assert.equal(use('帆布袋2箱',{rows:[confirmed]}).invalid.length,0)
   assert.match(use('帆布袋19个').invalid[0].errors.join(),/预留/)
   assert.equal(use('帆布袋18个').lines[0].after.available,0)
@@ -129,7 +130,9 @@ test('no automatic conversion, use of reserved stock or silent duplicate merging
   assert.match(checked('帆布袋1个','OUT').invalid[0].errors.join(),/去向/)
   assert.match(checked('蓝色保温杯500ml十只').invalid[0].errors.join(),/同名/)
   assert.match(checked('纸巾2包，纸巾3包').invalid[0].errors.join(),/重复/)
-  assert.match(checked('纸巾2包，编码：wc-001').invalid[0].errors.join(),/编码/)
+  assert.equal(checked('纸巾2包，编码：wc-001').invalid.length,0)
+  assert.equal(use('帆布袋 2').invalid.length,0)
+  assert.equal(use('帆布袋 2件').invalid.length,0)
   assert.ok(use('冰箱贴0枚').invalid.length)
   assert.ok(checked('纸巾100000001包').invalid.length)
   assert.match(checked('冰箱贴1枚','IN',{party:'A',items:items.map(i=>({...i,on_hand:1000000000}))}).invalid[0].errors.join(),/10 亿/)
@@ -160,15 +163,20 @@ test('common phrases, compact shelf locations and multi-pack ambiguity',()=>{
   assert.equal(pack.rows[1].quantity,20)
 })
 
-test('optional shelf locations survive review and hidden validation errors identify the right row',()=>{
+test('建档只提交现有字段，图片与对应物品绑定，隐藏的分类或备注错误可定位',()=>{
   const form=rows=>checkBatch({mode:'NEW',items:[],rows})
   const manual=newLine('NEW',{name:'测试杯'})
-  const recognized=newLine('NEW',read('测试礼品袋三十个放A架').rows[0])
+  const image='data:image/webp;base64,AAAA'
+  const recognized=newLine('NEW',{...read('测试礼品袋三十个放A架').rows[0],image})
   const entries=form([manual,recognized])
   assert.deepEqual(entries.invalid,[])
-  assert.deepEqual(entries.payload.rows.map(r=>[r.location,r.opening]),[['',0],['A架',30]])
-  assert.equal(form([{...manual,unit:''}]).invalid[0].extraInvalid,false)
-  for(const field of [{location:'架'.repeat(101)},{threshold:null},{sku:'?'}]){
+  assert.deepEqual(entries.payload.rows,[
+    {name:'测试杯',category:'',for_prize:false,opening:0,note:''},
+    {name:'测试礼品袋',category:'',for_prize:false,opening:30,note:'',image}
+  ])
+  assert.equal(entries.summary,'数量合计 30')
+  assert.equal(isBlank(newLine('NEW',{image}),'NEW'),false)
+  for(const field of [{category:'甲'.repeat(51)},{note:'字'.repeat(501)}]){
     const [bad]=form([manual,{...recognized,...field}]).invalid
     assert.equal(bad.number,2)
     assert.equal(bad.extraInvalid,true)

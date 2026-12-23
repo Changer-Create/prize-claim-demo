@@ -31,10 +31,10 @@ async function submit(){
   if(lastPayload!==payload){key=crypto.randomUUID();lastPayload=payload}
   busy.value=true
   try {
-    await ElMessageBox.confirm(current.value.name+' · '+kinds[fields.kind]+'，实存从 '+current.value.on_hand+' 变为 '+after.value.onHand+' '+current.value.unit+'。','核对数量',{confirmButtonText:'确认盘点',cancelButtonText:'返回修改'})
+    await ElMessageBox.confirm(current.value.name+' · '+kinds[fields.kind]+'，实存从 '+current.value.on_hand+' 变为 '+after.value.onHand+'。','核对数量',{confirmButtonText:'确认盘点',cancelButtonText:'返回修改'})
     const {data}=await api.post('/inventory/movements',{...body,requestId:key})
     visible.value=false
-    ElMessage.success('盘点完成，结存 '+data.balance+' '+data.unit)
+    ElMessage.success('盘点完成，结存 '+data.balance)
     emit('saved')
   } catch(e) {report(e)} finally {busy.value=false}
 }
@@ -45,17 +45,17 @@ defineExpose({open})
   <el-dialog v-model="visible" title="登记盘点" width="510px" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" destroy-on-close>
     <el-form label-position="top" @submit.prevent="submit">
       <el-form-item label="物品" required>
-        <el-select v-model="fields.itemId" filterable placeholder="搜索物品名称或编码" @change="selected">
-          <el-option v-for="i in items.filter(v=>v.active)" :key="i.id" :label="i.name+' · '+i.sku" :value="i.id"/>
+        <el-select v-model="fields.itemId" filterable placeholder="搜索物品名称" @change="selected">
+          <el-option v-for="i in items.filter(v=>v.active)" :key="i.id" :label="i.name" :value="i.id"/>
         </el-select>
       </el-form-item>
-      <div v-if="current" class="balance-bar"><span>实存 <b>{{current.on_hand}}</b></span><span>预留合计 <b>{{current.reserved}}</b></span><span>可用 <b>{{current.available}} {{current.unit}}</b></span></div>
+      <div v-if="current" class="balance-bar"><span>实存 <b>{{current.on_hand}}</b></span><span>预留合计 <b>{{current.reserved}}</b></span><span>可用 <b>{{current.available}}</b></span></div>
         <el-form-item label="实盘总数（包括预留）" required>
           <el-input-number v-model="fields.quantity" inputmode="numeric" controls-position="right"/>
         </el-form-item>
       <el-form-item label="盘点说明" required><el-input v-model="fields.note" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="补充事由或关联单号"/></el-form-item>
       <div v-if="after" class="forecast" :class="{negative:after.available<0}">
-        {{after.available<0?'库存不足，不能动用预留库存':'盘点后实存 '+after.onHand+'，可用 '+after.available+' '+current.unit}}
+        {{after.available<0?'库存不足，不能动用预留库存':'盘点后实存 '+after.onHand+'，可用 '+after.available}}
       </div>
     </el-form>
     <template #footer><el-button :disabled="busy" @click="visible=false">取消</el-button><el-button type="primary" :disabled="!current || after?.available<0" :loading="busy" @click="submit">核对盘点</el-button></template>

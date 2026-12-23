@@ -1,20 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inbound, outbound, signed, deltaText, when, projectBalance, canReverse, scanPath, resolveScan, filterItems, isLow, emptyOverview, kinds } from '../web/src/domain.js'
+import { inbound, outbound, signed, deltaText, when, projectBalance, canReverse, scanPath, resolveScan, filterItems, isUnavailable, emptyOverview, kinds } from '../web/src/domain.js'
 
 const prize = { sku:'A-01', name:'冰箱贴', category:'周边', location:'B2', for_prize:true, on_hand:9, reserved:5, available:4, active:true, threshold:4 }
 const supply = { sku:'B-02', name:'收纳盒', category:'包装', for_prize:false, reserved:0, available:10, active:true, threshold:2 }
 const retired = { ...supply, sku:'B-03',available:0,active:false }
 const rows = [prize,supply,retired]
 
-test('默认只看在用物品，预警基于可用库存，可按分类、库位和编码定位',()=>{
+test('只标记在用且可用为零的物品，旧版字段不再参与查询',()=>{
   assert.deepEqual(filterItems(rows,{}), [prize,supply])
-  assert.deepEqual(filterItems(rows,{mode:'low'}), [prize])
-  assert.deepEqual(filterItems(rows,{mode:'prizes',text:' b2 '}), [prize])
-  assert.deepEqual(filterItems(rows,{mode:'regular',category:'包装',text:'b-02'}), [supply])
+  const held={...prize,reserved:9,available:0}
+  assert.deepEqual(filterItems([...rows,held],{mode:'empty'}),[held])
+  assert.deepEqual(filterItems(rows,{mode:'prizes',text:' b2 '}),[])
+  assert.deepEqual(filterItems(rows,{text:'b-02'}),[])
+  assert.deepEqual(filterItems(rows,{mode:'regular',category:'包装',text:'收纳'}),[supply])
   assert.deepEqual(filterItems(rows,{mode:'inactive'}), [retired])
   assert.deepEqual(filterItems(rows,{mode:'reserved'}), [prize])
-  assert.equal(isLow(retired),false)
+  assert.equal(isUnavailable(retired),false)
   assert.notEqual(emptyOverview().items,emptyOverview().items)
 })
 test('出库和实盘不得侵占活动预留，预留单只展示预留变化',()=>{

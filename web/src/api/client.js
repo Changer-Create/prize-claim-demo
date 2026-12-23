@@ -48,6 +48,9 @@ async function request(method, path, data, options = {}) {
         clearSession()
         if (!location.hash.startsWith('#/login')) location.hash = '/login?redirect=' + encodeURIComponent(location.hash.slice(1))
       }
+      if(path.startsWith('/inventory/')&&typeof info?.message==='string'){
+        info.message=info.message.replace('编码或名称重复','物品名称重复').replace('物品名称、编码或中奖记录重复','物品名称重复')
+      }
       const error = new Error(info?.message || '请求未完成，请刷新后重试')
       error.response = { status: response.status, data: info }
       throw error

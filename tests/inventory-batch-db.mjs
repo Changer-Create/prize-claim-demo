@@ -83,7 +83,7 @@ export async function testInventoryBatches({owner,post,postItem,getItem,balance,
   const current=await overview()
   const cup=current.find(i=>i.name==='模拟水杯（蓝色 500ml）')
   const pin=current.find(i=>i.name==='模拟胸针')
-  assert.deepEqual([cup.on_hand,cup.location,pin.on_hand,pin.location],[11,'A架',21,'B区'])
+  assert.deepEqual([cup.on_hand,cup.location,pin.on_hand,pin.location],[11,'',21,''])
   console.log('PASS smart text to real creation, inbound and outbound RPCs')
 
   const rows=Array.from({length:maxLines},(_,i)=>({name:'回归样品'+i+'号',unit:'个',opening:0}))

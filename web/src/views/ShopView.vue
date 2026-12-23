@@ -190,7 +190,7 @@ async function showRecords(){
             </button>
             <h2 :title="card.title" @click="preview=card"><button @click.stop="preview=card">{{card.title}}</button></h2>
             <div class="product-foot">
-              <span>库存 <strong>{{fmt(card.available)}}</strong> {{card.unit}}</span>
+              <span>库存 <strong>{{fmt(card.available)}}</strong></span>
               <button class="apply" :disabled="!mayApply(card)||loading" @click="start(card)">{{buttonLabel(card)}}</button>
             </div>
           </article>
@@ -211,9 +211,9 @@ async function showRecords(){
         </div>
         <h3 class="zoom-name">{{preview.title}}</h3>
         <div v-if="preview.variants.length>1" class="sizes zoom-sizes">
-          <span v-for="i in preview.variants" :key="i.id">{{sizeOf(i)}} · {{i.available}}{{i.unit}}{{i.enabled?'':' 暂不开放'}}</span>
+          <span v-for="i in preview.variants" :key="i.id">{{sizeOf(i)}} · {{i.available}}{{i.enabled?'':' 暂不开放'}}</span>
         </div>
-        <div class="product-foot"><span>库存 <strong>{{fmt(preview.available)}}</strong> {{preview.unit}}</span>
+        <div class="product-foot"><span>库存 <strong>{{fmt(preview.available)}}</strong></span>
           <button class="apply" :disabled="!mayApply(preview)||loading" @click="start(preview)">{{buttonLabel(preview)}}</button>
         </div>
       </template>
@@ -224,13 +224,13 @@ async function showRecords(){
       <form v-if="selecting" class="request-form" @submit.prevent="submit">
         <div class="selection">
           <img v-if="images[selecting.image_key]" :src="images[selecting.image_key]" alt=""/>
-          <div><b>{{selecting.title}}</b><p v-if="variant">可申领 {{fmt(variant.available)}} {{variant.unit}}</p></div>
+          <div><b>{{selecting.title}}</b><p v-if="variant">可申领 {{fmt(variant.available)}}</p></div>
         </div>
         <fieldset v-if="selecting.variants.length>1" :disabled="submitting">
           <legend>尺码</legend>
           <div class="sizes">
             <button v-for="i in selecting.variants" :key="i.id" type="button" :disabled="!mayApply(i)" :aria-pressed="i.id===chosen"
-              @click="selectVariant(i)">{{sizeOf(i)}} <small>{{mayApply(i)?i.available+i.unit:buttonLabel(i)}}</small></button>
+              @click="selectVariant(i)">{{sizeOf(i)}} <small>{{mayApply(i)?i.available:buttonLabel(i)}}</small></button>
           </div>
         </fieldset>
         <div class="person-fields">
@@ -265,7 +265,7 @@ async function showRecords(){
         <p v-else-if="!records.length" class="nothing">暂无申领记录</p>
         <section v-for="r in records" :key="r.id">
           <div><span>#{{r.id}} · {{when(r.created_at).slice(0,16)}}</span><b :class="r.status">{{shopStates[r.status]}}</b></div>
-          <strong>{{r.item_name}} × {{r.quantity}} {{r.unit}}</strong>
+          <strong>{{r.item_name}} × {{r.quantity}}</strong>
         </section>
       </div>
     </el-dialog>

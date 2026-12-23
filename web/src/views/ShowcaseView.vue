@@ -1,12 +1,13 @@
 <script setup>
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
-import { Picture, Search, Upload } from '@element-plus/icons-vue'
+import { Picture, Search } from '@element-plus/icons-vue'
 import { api, report } from '../api/client.js'
 import { useStock } from '../api/useStock.js'
-import { compressPicture, useShopImages } from '../api/shopImages.js'
+import { useShopImages } from '../api/shopImages.js'
 import { fmt } from '../domain.js'
 import { matchesShop, shopCategories } from '../shop.js'
+import ItemPhoto from '../components/ItemPhoto.vue'
 import ShopShare from '../components/ShopShare.vue'
 import ShopInbox from '../components/ShopInbox.vue'
 
@@ -19,21 +20,20 @@ const listed=computed(()=>enabled.value.filter(i=>i.shop_listed))
 const categories=computed(()=>[...new Set([...shopCategories,...all.value.map(i=>i.shop_category).filter(Boolean)])])
 const filter=reactive({category:'',state:'',keyword:''})
 const filtered=computed(()=>all.value.filter(i=>
-  (!filter.category || i.shop_category===filter.category) && matchesShop(i,filter.keyword,true)
+  (!filter.category || i.shop_category===filter.category) && matchesShop(i,filter.keyword)
   && (!filter.state || (filter.state==='listed' && i.shop_listed) || (filter.state==='hidden' && !i.shop_listed)
     || (filter.state==='paused' && i.shop_listed && !i.shop_enabled) || (filter.state==='missing' && !i.image_key)))
     .sort((a,b)=>Number(b.shop_listed)-Number(a.shop_listed)||a.shop_order-b.shop_order||a.id-b.id))
 const page=ref(1), pageSize=20
 const rows=computed(()=>filtered.value.slice((page.value-1)*pageSize,page.value*pageSize))
-const editor=ref(false), busy=ref(false), converting=ref(false), form=reactive({}), uploader=ref(null)
-const photo=computed(()=>form.image===undefined?images[form.image_key]:form.image)
+const editor=ref(false), busy=ref(false), converting=ref(false), form=reactive({})
 watch(filter,()=>page.value=1)
 watch(filtered,items=>page.value=Math.min(page.value,Math.ceil(items.length/pageSize)||1))
 watch([rows,tab],()=>{if(tab.value==='goods')fetchImages(rows.value)})
 watch(all,value=>{
   if(!route.query.item||!value.length)return
   const row=value.find(i=>i.id===Number(route.query.item))
-  if(row){filter.keyword=row.sku;open(row)}
+  if(row){filter.keyword=row.name;open(row)}
   router.replace({path:'/admin/showcase',query:{tab:'goods'}})
 })
 onMounted(()=>{if(route.query.tab==='goods')tab.value='goods'})
@@ -46,15 +46,6 @@ function changeTab(next){
 function open(row){
   Object.assign(form,{...row,listed:row.shop_listed,enabled:row.shop_enabled,category:row.shop_category,image:undefined})
   editor.value=true
-}
-async function pick(e){
-  const file=e.target.files?.[0]
-  e.target.value=''
-  if(!file)return
-  converting.value=true
-  try {form.image=await compressPicture(file)}
-  catch(error){report(error)}
-  finally {converting.value=false}
 }
 async function save(){
   if(busy.value||converting.value)return
@@ -88,7 +79,7 @@ async function save(){
       <ShopInbox ref="inbox" v-show="tab==='inbox'" @count="pending=$event" @updated="load"/>
       <div v-if="tab==='goods'">
         <div class="filters">
-          <el-input v-model="filter.keyword" :prefix-icon="Search" placeholder="搜索名称、编码、颜色或尺码" clearable/>
+          <el-input v-model="filter.keyword" :prefix-icon="Search" placeholder="搜索名称、颜色或尺码" clearable/>
           <el-select v-model="filter.category" clearable aria-label="橱窗分类" placeholder="全部分类">
             <el-option v-for="c in categories" :key="c" :label="c" :value="c"/>
           </el-select>
@@ -100,12 +91,12 @@ async function save(){
         <div v-if="failed" class="empty-panel">{{failed}} <el-button @click="load">重试</el-button></div>
         <div v-else class="table-wrap listing-table" v-loading="loading">
           <table class="simple-table">
-            <thead><tr><th>货品 / 编码</th><th>橱窗分类</th><th>可用库存</th><th>申领预留</th><th>上架状态</th><th>操作</th></tr></thead>
+            <thead><tr><th>货品名称</th><th>橱窗分类</th><th>可用库存</th><th>申领预留</th><th>上架状态</th><th>操作</th></tr></thead>
             <tbody><tr v-for="i in rows" :key="i.id">
               <td><button class="goods-cell name-link" @click="open(i)">
                 <img v-if="images[i.image_key]" :src="images[i.image_key]" alt=""/><span v-else class="thumb"><Picture/></span>
-                <span>{{i.name}}<small>{{i.sku}}</small></span></button></td>
-              <td>{{i.shop_category}}</td><td><b>{{fmt(i.available)}}</b> {{i.unit}}</td><td>{{fmt(i.shop_reserved)}}</td>
+                <span>{{i.name}}</span></button></td>
+              <td>{{i.shop_category}}</td><td><b>{{fmt(i.available)}}</b></td><td>{{fmt(i.shop_reserved)}}</td>
               <td><span :class="{visible:i.shop_listed}">{{!i.active?'已停用':i.shop_listed?'已上架':'未上架'}}</span>
                 <small v-if="i.shop_listed">{{!i.shop_enabled?'暂停申领':i.available>0?'允许申领':'已领完'}}</small></td>
               <td><button class="name-link" @click="open(i)">图片与设置</button></td>
@@ -117,17 +108,11 @@ async function save(){
       </div>
     </section>
 
-    <el-dialog v-model="editor" title="图片与橱窗设置" width="460px" align-center :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting">
+    <el-dialog v-model="editor" title="图片与橱窗设置" width="460px" destroy-on-close @closed="!editor&&(form.image=undefined)" align-center :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting">
       <h3>{{form.name}}</h3>
-      <p class="admin-hint">{{form.sku}} · 可用 {{form.available}} {{form.unit}}</p>
-      <div class="photo-row">
-        <img v-if="photo" :src="photo" alt="货品图片预览"/><span v-else>{{form.image_key&&form.image===undefined?'图片加载中':'暂无图片'}}</span>
-        <div><input ref="uploader" type="file" hidden accept="image/jpeg,image/webp,image/png" @change="pick"/>
-          <el-button :icon="Upload" :loading="converting" :disabled="busy" @click="uploader.click()">{{photo?'更换图片':'上传图片'}}</el-button>
-          <el-button v-if="photo" link type="danger" :disabled="busy||converting" @click="form.image=null">移除</el-button>
-          <p class="admin-hint">支持 JPG、PNG 和 WebP，上传时自动压缩。</p>
-        </div>
-      </div>
+      <p class="admin-hint">可用 {{form.available}}</p>
+      <ItemPhoto class="showcase-photo" v-model="form.image" :current="images[form.image_key]" :has-image="!!form.image_key"
+        :failed="photoError" :disabled="busy" @processing="converting=$event"/>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="橱窗分类">
           <el-select v-model="form.category" filterable allow-create default-first-option placeholder="选择分类或输入新分类">
@@ -154,13 +139,11 @@ async function save(){
 .filters .el-input {width:280px}
 .filters .el-select {width:155px}
 .goods-cell {display:flex;align-items:center;gap:12px;min-width:200px;text-align:left}
-.goods-cell img,.thumb,.photo-row>img,.photo-row>span {width:48px;height:46px;flex:none;object-fit:contain;background:#f2f7ff;border-radius:7px;color:#7190bd;display:grid;place-items:center}
+.goods-cell img,.thumb {width:48px;height:46px;flex:none;object-fit:contain;background:#f2f7ff;border-radius:7px;color:#7190bd;display:grid;place-items:center}
 .visible {color:var(--green)}
 .admin-hint {color:var(--muted);font-size:13px;line-height:1.6;margin-top:6px}
-.photo-row,.switches {display:flex;align-items:center;gap:22px}
-.photo-row {margin:18px 0}
-.photo-row>img,.photo-row>span {width:114px;height:100px}
-.photo-row .el-button {margin-right:10px}
+.switches {display:flex;align-items:center;gap:22px}
+.showcase-photo {margin:18px 0}
 @media(max-width:680px){
   .admin-tabs {gap:16px;align-items:stretch}
   .showcase .page-heading {padding:10px 0 16px;gap:8px}
@@ -184,7 +167,5 @@ async function save(){
   .admin-tabs span {margin-left:2px;padding:2px 4px;font-size:11px}
   .filters .el-input {width:100%}
   .filters .el-select {width:calc(50% - 6px)}
-  .photo-row {gap:10px}
-  .photo-row>img,.photo-row>span {width:84px;height:84px}
 }
 </style>

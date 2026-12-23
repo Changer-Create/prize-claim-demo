@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 
@@ -113,4 +114,49 @@ export async function testShop({owner,post,postItem,putItem,getItem,balance,race
   assert.equal((await shop('catalog',fresh))[0].available,0)
   assert.equal((await owner.query('select count(*) n from inventory.shop_images')).rows[0].n,'1')
   console.log('PASS internal shop access, photos, public field limits, idempotent forms, approval and issue races, release, shared stock, reset')
+
+  // A photograph and its item are committed together. Never publish by uploading.
+  const itemPath='/inventory/items'
+  const imageCount=async()=>Number((await owner.query('select count(*) n from inventory.shop_images')).rows[0].n)
+  const hiddenImage='data:image/webp;base64,'+readFileSync('web/public/stickers/check.webp').toString('base64')
+  const create={name:'附图物品',opening:8,for_prize:true,image:hiddenImage,requestId:randomUUID()}
+  await staffCall('POST',itemPath,create,403)
+  await call('','POST',itemPath,create,401)
+  const batch={requestId:randomUUID(),rows:[create,{name:'坏图',image:'data:image/svg+xml;base64,AA'}]}
+  await post('/inventory/import',batch,409)
+  assert.equal(await imageCount(),1)
+  const photoItem=await call(admin,'POST',itemPath,create)
+  assert.deepEqual(await call(admin,'POST',itemPath,create),photoItem)
+  assert.equal(photoItem.shop_listed,false)
+  assert.ok(photoItem.image_key)
+  assert.equal(await imageCount(),2)
+  assert.deepEqual(await shop('images',{...fresh,keys:[photoItem.image_key]}),{})
+  const legacy=await postItem({name:'历史物品',category:'礼品',sku:'OLD-23',unit:'套',threshold:7,location:'C3',opening:9,for_prize:true})
+  const update=(i,extra={},status)=>call(admin,'PUT',itemPath+'/'+i.id,{
+    name:i.name,category:i.category,for_prize:i.for_prize,active:i.active,revision:i.revision,requestId:randomUUID(),...extra
+  },status)
+  const added=await update(legacy,{image:hiddenImage})
+  assert.deepEqual([added.sku,added.unit,added.threshold,added.location,added.image_key],['OLD-23','套',7,'C3',photoItem.image_key])
+  await update(legacy,{image:null},409)
+  const kept=await update(added,{note:'更新备注',image_key:'untrusted'})
+  assert.equal(kept.image_key,added.image_key)
+  const shown=await config(kept)
+  const replaced=await update(shown,{image})
+  assert.equal(replaced.image_key,keys[0])
+  assert.ok(replaced.shop_enabled&&replaced.shop_listed)
+  assert.equal((await shop('catalog',fresh)).find(i=>i.id===legacy.id).image_key,keys[0])
+  const removed=await update(replaced,{image:null})
+  assert.equal(removed.image_key,null)
+  assert.ok(removed.shop_listed)
+  assert.equal(await imageCount(),2)
+  assert.equal((await get(itemPath+'/'+legacy.id)).changes.some(c=>JSON.stringify(c).includes('base64')),false)
+  await balance(legacy,9,0)
+  await balance(photoItem,8,0)
+  assert.equal((await ledger({itemId:legacy.id})).total,1)
+  const rows=[{name:'图文混排甲',image},{name:'图文混排乙',opening:2}]
+  assert.equal((await post('/inventory/import',{rows,requestId:randomUUID()})).imported,2)
+  const overview=(await get('/inventory/overview')).items
+  assert.deepEqual(rows.map(row=>overview.find(i=>i.name===row.name).image_key),[keys[0],null])
+  assert.equal(JSON.stringify(overview).includes('base64'),false)
+  console.log('PASS private item photos, deduplication, rollback, sparse edit, stale edit, listing sync and unchanged balances')
 }

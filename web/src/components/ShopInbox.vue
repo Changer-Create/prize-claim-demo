@@ -48,7 +48,7 @@ async function decide(row,action){
   const [title,message,success]=actions[action]
   busy.value=true
   try{
-    await ElMessageBox.confirm('#'+row.id+' · '+row.department+' / '+row.applicant+' · '+row.item_name+' × '+row.quantity+row.unit+'。'+message,title+'？',{
+    await ElMessageBox.confirm('#'+row.id+' · '+row.department+' / '+row.applicant+' · '+row.item_name+' × '+row.quantity+'。'+message,title+'？',{
       confirmButtonText:title,cancelButtonText:'返回',type:['REJECT','CANCEL','ISSUE'].includes(action)?'warning':'info'
     })
     await api.post('/inventory/shop/review',{id:row.id,action})
@@ -79,10 +79,10 @@ async function decide(row,action){
         </div>
         <div class="request-detail">
           <div class="request-text">
-            <h3>{{r.item_name}} × {{r.quantity}} {{r.unit}}</h3>
+            <h3>{{r.item_name}} × {{r.quantity}}</h3>
             <p><b>{{r.applicant}}</b> · {{r.department}}</p><p class="why">{{r.reason}}</p>
             <small v-if="r.status==='PENDING'" :class="{minus:!r.enabled||r.available<r.quantity}">
-              {{!r.enabled?'货品已下架或暂停申领':('可用 '+r.available+' '+r.unit+(r.available<r.quantity?'，库存不足':''))}}
+              {{!r.enabled?'货品已下架或暂停申领':('可用 '+r.available+(r.available<r.quantity?'，库存不足':''))}}
             </small>
             <small v-if="r.reviewed_at">{{r.status==='REJECTED'?'拒绝':'审批通过'}} · {{r.reviewer}} · {{when(r.reviewed_at)}}</small>
             <small v-if="r.closed_at">{{r.status==='CANCELLED'?'撤销':'发放'}} · {{r.closer}} · {{when(r.closed_at)}}</small>

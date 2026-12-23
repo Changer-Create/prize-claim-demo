@@ -32,7 +32,7 @@ async function reverse(row) {
   if (busy.value) return
   busy.value=true
   try {
-    const {value}=await ElMessageBox.prompt('原单 #'+row.id+'　'+row.item_name+'，冲正后实存将变化 '+signed(-row.delta)+' '+row.unit+'。原流水保留。','冲正流水',{
+    const {value}=await ElMessageBox.prompt('原单 #'+row.id+'　'+row.item_name+'，冲正后实存将变化 '+signed(-row.delta)+'。原流水保留。','冲正流水',{
       confirmButtonText:'确认冲正',cancelButtonText:'取消',inputPlaceholder:'填写冲正原因',
       inputValidator:v=>Boolean(v?.trim() && v.length<=500) || '请填写 1 至 500 字的原因',type:'warning'
     })
@@ -79,10 +79,10 @@ async function download(){
           <tbody>
             <tr v-for="m in result.items" :key="m.id">
               <td>{{when(m.created_at)}}<small>#{{m.id}}</small></td>
-              <td><b>{{m.item_name}}</b><small>{{m.sku}}</small></td>
+              <td><b>{{m.item_name}}</b></td>
               <td><span class="chip" :class="tone(m)">{{kinds[m.kind]}}</span></td>
               <td data-label="实存变化"><b :class="m.delta?tone(m):''">{{signed(m.delta)}}</b></td><td data-label="预留变化">{{signed(m.reserved_delta)}}</td>
-              <td data-label="结存 / 可用">{{fmt(m.balance)}} / {{fmt(m.balance-m.held)}} {{m.unit}}</td>
+              <td data-label="结存 / 可用">{{fmt(m.balance)}} / {{fmt(m.balance-m.held)}}</td>
               <td class="wrap-note">{{m.activity_name||m.party||'—'}}<small>{{m.note}} {{m.record_id?'· 中奖记录 #'+m.record_id:''}}</small></td><td data-label="操作人">{{m.actor}}</td>
               <td class="row-actions">
                 <span v-if="m.reversed_by">已冲正 #{{m.reversed_by}}</span>

@@ -17,7 +17,7 @@ test('分类、搜索和可申领筛选组合，尺码精确匹配',()=>{
   assert.equal(cardsFor(items,{keyword:'XXL'})[0].variants[0].id,'2XL')
   assert.equal(matchesShop({name:'LIBY手提袋'},'L'),false)
   assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'C-001'),false)
-  assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'c-001',true),true)
+  assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'帆布'),true)
 })
 test('型号按名称、单位、分类、照片分组，库存和状态不混算',()=>{
   const cards=cardsFor(items)

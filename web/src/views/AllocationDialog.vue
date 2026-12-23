@@ -57,13 +57,13 @@ defineExpose({open})
         <Box/><div><b>{{selection[0].prize_name}}</b><span>{{selection.length===1?selection[0].employee_name+' · '+selection[0].employee_no:selection.length+' 人'}}，共 {{total}} 份</span></div>
         <strong :class="{minus:remaining<0}">{{remaining<0?'超出 '+(-remaining)+' 份':remaining?'还差 '+remaining+' 份':valid?'数量已配齐':'待选款式'}}</strong>
       </div>
-      <p class="hint">选择实际发放的物品。按待分配名单顺序分配，每份对应 1 个库存单位。一次可搭配多种款式。</p>
+      <p class="hint">选择实际发放的物品。按待分配名单顺序分配，每份预留 1 件。一次可搭配多种款式。</p>
       <div v-for="(p,index) in picks" :key="index" class="pick">
         <label>实物款式 {{index+1}}
-          <el-select v-model="p.itemId" filterable popper-class="allocation-options" placeholder="搜索物品名称或编码" :disabled="busy" @change="choose(p)" :aria-label="'实物款式 '+(index+1)">
+          <el-select v-model="p.itemId" filterable popper-class="allocation-options" placeholder="搜索物品名称" :disabled="busy" @change="choose(p)" :aria-label="'实物款式 '+(index+1)">
             <el-option v-for="i in byId.values()" :key="i.id" :value="i.id" :disabled="!i.available || picks.some(other=>other!==p && other.itemId===i.id)"
-              :label="i.name+' · '+i.sku+' · 可用 '+i.available+' '+i.unit">
-              <span>{{i.name}}</span><small>{{i.sku}} · 可用 {{i.available}} {{i.unit}}</small>
+              :label="i.name+' · 可用 '+i.available">
+              <span>{{i.name}}</span><small>可用 {{i.available}}</small>
             </el-option>
           </el-select>
         </label>
@@ -71,7 +71,7 @@ defineExpose({open})
           <el-input-number v-model="p.quantity" :disabled="busy" :min="1" :max="99999999" :precision="0" controls-position="right" :aria-label="'分配数量 '+(index+1)"/>
         </label>
         <button aria-label="移除款式" :disabled="busy || picks.length===1" class="icon-btn" @click="picks.splice(index,1)"><Delete/></button>
-        <small v-if="p.itemId && byId.has(p.itemId)" class="picked-info">{{byId.get(p.itemId).name}} · 可用 {{byId.get(p.itemId).available}} {{byId.get(p.itemId).unit}}</small>
+        <small v-if="p.itemId && byId.has(p.itemId)" class="picked-info">{{byId.get(p.itemId).name}} · 可用 {{byId.get(p.itemId).available}}</small>
         <small v-if="p.itemId && p.quantity>byId.get(p.itemId)?.available" class="minus">可用库存不足，请减少数量或增加其他款式。</small>
       </div>
       <button class="add-pick" :disabled="busy || picks.length>=Math.min(30,total)" @click="addLine"><Plus/>增加款式</button>

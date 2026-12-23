@@ -9,7 +9,7 @@ export const roleName = {SUPER_ADMIN:'超级管理员',ADMIN:'次级管理员',S
 export const stateName = {ACTIVE:'进行中',NOT_STARTED:'未开始',ENDED:'已结束'}
 export const fmt = v => Number(v || 0).toLocaleString('zh-CN')
 export const signed = n => n>0 ? '+' + fmt(n) : fmt(n)
-export const isLow = i => i.active && i.available<=i.threshold
+export const isUnavailable = i => i.active && i.available===0
 export const canReverse = m => !m.reversed_by && m.delta !== 0 && !['CLAIM','REVERSE','RESERVE','RELEASE','SHOP_HOLD','SHOP_RELEASE','SHOP_ISSUE'].includes(m.kind)
 export const tone = m => m.delta>0 ? 'plus' : m.delta<0 ? 'minus' : 'hold'
 export const deltaText = m => m.delta===0 && m.reserved_delta ? '预留 ' + signed(m.reserved_delta) : signed(m.delta)
@@ -23,9 +23,9 @@ export function filterItems(items, {text='',category='',mode=''}) {
   const word = text.trim().toLowerCase()
   return items.filter(i => (mode==='inactive' ? !i.active : i.active)
     && (!category || i.category===category)
-    && (mode!=='low' || isLow(i)) && (mode!=='prizes' || i.for_prize)
+    && (mode!=='empty' || isUnavailable(i)) && (mode!=='prizes' || i.for_prize)
     && (mode!=='regular' || !i.for_prize) && (mode!=='reserved' || i.reserved>0)
-    && [i.name,i.sku,i.location,i.category,i.note].some(field=>String(field || '').toLowerCase().includes(word)))
+    && [i.name,i.category,i.note].some(field=>String(field || '').toLowerCase().includes(word)))
 }
 export function projectBalance(item,mode,quantity) {
   const onHand=mode==='COUNT' ? quantity : item.on_hand + (mode==='IN' ? quantity : -quantity)

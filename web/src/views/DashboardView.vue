@@ -7,7 +7,7 @@ import { fmt, kinds, tone, when, deltaText } from '../domain.js'
 import Layers from '../components/Layers.vue'
 import TrendChart from '../components/TrendChart.vue'
 import StockMove from '../components/StockMove.vue'
-const {data,enabled,low,loading,failed,load}=useStock()
+const {data,enabled,unavailable,loading,failed,load}=useStock()
 const movement=ref()
 const router=useRouter()
 const total=k=>enabled.value.reduce((n,i)=>n+i[k],0)
@@ -15,7 +15,7 @@ const stats=computed(()=>[
   ['物品种类',enabled.value.length,''],
   ['实物库存',total('on_hand'),''],
   ['库存预留',total('reserved'),'reserved'],
-  ['低库存',low.value.length,'low']
+  ['可用库存',total('available'),'']
 ])
 function show(mode){
   if (!enabled.value.length) {
@@ -53,19 +53,18 @@ function show(mode){
           <TrendChart :data="data.trend"/>
         </div>
         <div class="panel alert-list">
-          <header class="panel-title"><h2>低库存提醒</h2><router-link class="link-btn" to="/admin/inventory?mode=low">查看全部<ArrowRight/></router-link></header>
-          <router-link to="/admin/inventory?mode=low" class="alert-summary">
-            <img v-if="low.length" src="/stickers/check.webp" alt="立小麒检查库存" width="94" height="94"/>
+          <header class="panel-title"><h2>暂无可用</h2><router-link class="link-btn" to="/admin/inventory?mode=empty">查看全部<ArrowRight/></router-link></header>
+          <router-link to="/admin/inventory?mode=empty" class="alert-summary">
+            <img v-if="unavailable.length" src="/stickers/check.webp" alt="立小麒检查库存" width="94" height="94"/>
             <img v-else src="/stickers/done.webp" alt="立小麒确认完成" width="94" height="94"/>
-            <span v-if="low.length"><b>{{low.length}}</b> 种物品需要补货</span>
-            <span v-else>{{enabled.length?'目前无需补货':'暂无低库存提醒'}}</span>
+            <span v-if="unavailable.length"><b>{{unavailable.length}}</b> 种物品暂无可用库存</span>
+            <span v-else>{{enabled.length?'在用物品均可出库':'尚未建立物品档案'}}</span>
           </router-link>
-          <router-link v-for="i in low.slice(0,3)" :key="i.id" class="alert-row" :class="{'wide-amount':i.threshold>=10000}" :to="'/admin/inventory?item='+i.id">
+          <router-link v-for="i in unavailable.slice(0,3)" :key="i.id" class="alert-row" :to="'/admin/inventory?item='+i.id">
             <b :title="i.name">{{i.name}}</b>
-            <i><span :style="{width:(i.available/Math.max(1,i.threshold))*100+'%'}"></span></i>
-            <span>可用 <strong>{{fmt(i.available)}}</strong> / 预警值 {{fmt(i.threshold)}}</span>
+            <span>{{i.on_hand?'已全部预留':'实存为零'}}</span>
           </router-link>
-          <div v-if="!low.length" class="overview-links">
+          <div v-if="!unavailable.length" class="overview-links">
             <router-link to="/admin/activities">进行中活动<b>{{data.events}} 场</b></router-link>
             <router-link to="/admin/stocks">未结束活动待领<b>{{data.waiting}} 条</b></router-link>
             <router-link to="/admin/cards">京东卡已查看<b>{{data.cards.viewed}} / {{data.cards.total}} 张</b></router-link>
@@ -81,7 +80,7 @@ function show(mode){
               <tr v-for="m in data.recent.slice(0,5)" :key="m.id">
                 <td>{{when(m.created_at)}}</td><td><i class="dot" :class="tone(m)"></i><router-link :to="'/admin/ledger?item='+m.item_id">{{m.item_name}}</router-link></td>
                 <td><span class="chip" :class="tone(m)">{{kinds[m.kind]}}</span></td>
-                <td><b :class="tone(m)">{{deltaText(m)}}</b></td><td><span class="mobile-balance">结存 </span>{{fmt(m.balance)}} {{m.unit}}</td><td>{{m.actor}}</td>
+                <td><b :class="tone(m)">{{deltaText(m)}}</b></td><td><span class="mobile-balance">结存 </span>{{fmt(m.balance)}}</td><td>{{m.actor}}</td>
               </tr>
             </tbody>
           </table>

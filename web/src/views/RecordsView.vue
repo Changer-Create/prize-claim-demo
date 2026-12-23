@@ -49,7 +49,7 @@ const filtered=computed(()=>rows.value.filter(r=>{
   if(missingOnly.value && (!unassigned(r.department) || r.status==='CLAIMED')) return false
   if(deptFilter.value && r.department!==deptFilter.value) return false
   if(status.value && (props.mode==='claims'?r.claim_type:r.status)!==status.value) return false
-  return [r.employee_name,r.employee_no,r.prize_name,r.department,r.actual_receiver,r.actual_receiver_no,r.sku]
+  return [r.employee_name,r.employee_no,r.prize_name,r.department,r.actual_receiver,r.actual_receiver_no]
     .some(v=>String(v||'').toLowerCase().includes(keyword.value.trim().toLowerCase()))
 }))
 const isEnded=computed(()=>event.value?.status==='ENDED')
@@ -208,7 +208,7 @@ onMounted(load)
         </div>
       </template>
       <div class="filters">
-        <el-input clearable v-model="keyword" :placeholder="mode==='stocks'?'搜索物品名称或编码':'搜索姓名、工号、部门或奖品'" @input="page=1"/>
+        <el-input clearable v-model="keyword" :placeholder="mode==='stocks'?'搜索物品名称':'搜索姓名、工号、部门或奖品'" @input="page=1"/>
         <el-select v-if="mode!=='stocks'" v-model="deptFilter" filterable clearable placeholder="全部部门"
           aria-label="按部门筛选" class="department-select" @change="missingOnly=false;page=1">
           <el-option v-for="d in departments" :key="d" :value="d" :label="d"/>
@@ -225,7 +225,7 @@ onMounted(load)
         <table v-if="mode==='stocks'" class="simple-table mobile-rows reserve-list">
           <thead><tr><th>奖品名称</th><th>名单数量</th><th>已领取</th><th>本场预留</th><th>全部实存</th><th>目前可用</th></tr></thead>
           <tbody><tr v-for="r in filtered.slice((page-1)*size,page*size)" :key="r.id">
-            <td><b>{{r.prize_name}}</b><small>{{r.sku}}</small></td><td data-label="名单数量">{{r.total_quantity}} {{r.unit}}</td>
+            <td><b>{{r.prize_name}}</b></td><td data-label="名单数量">{{r.total_quantity}}</td>
             <td data-label="已领取">{{r.claimed_quantity}}</td><td data-label="本场预留">{{r.reserved_here}}</td><td data-label="全部实存">{{r.on_hand}}</td><td data-label="可用">{{r.available}}</td>
           </tr></tbody>
         </table>
@@ -269,7 +269,7 @@ onMounted(load)
         <el-form-item :label="departmentLabel"><el-autocomplete v-model="form.department" :fetch-suggestions="suggestDepartment"
           placeholder="集团填一级部门，其他组织填旗下公司名称" maxlength="120" style="width:100%" clearable/></el-form-item>
         <el-form-item label="奖品" required><el-select v-model="form.prizeName" filterable placeholder="选择已建档的奖品">
-          <el-option v-for="i in choices" :key="i.id" :label="i.name+' · 可用 '+i.available+' '+i.unit" :value="i.name"/>
+          <el-option v-for="i in choices" :key="i.id" :label="i.name+' · 可用 '+i.available" :value="i.name"/>
         </el-select></el-form-item>
         <p v-if="!choices.length" class="hint">请先在物品库存中增加物品并开启“可作奖品”。</p>
         <el-form-item label="数量" required><el-input-number v-model="form.quantity" inputmode="numeric"/></el-form-item>

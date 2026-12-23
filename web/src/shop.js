@@ -29,12 +29,11 @@ const sizeSuffix=/[（(](XXS|XS|S|M|L|X{1,6}L|[2-6]XL)[）)]$/i
 export function sizeOf(item) {
   return alias(item.name.match(sizeSuffix)?.[1]?.toUpperCase() || '')
 }
-export function matchesShop(item,keyword,includeSku=false) {
+export function matchesShop(item,keyword) {
   const words=normalize(keyword).split(/[\s,，、]+/).filter(Boolean)
   if (!words.length) return true
   const name=normalize(item.name)
-  const haystack=(name+' '+normalize(item.category)+' '+normalize(item.shop_category)+
-    (includeSku?' '+normalize(item.sku):'')).replace(/[\s()·\-_*]+/g,'')
+  const haystack=(name+' '+normalize(item.category)+' '+normalize(item.shop_category)).replace(/[\s()·\-_*]+/g,'')
   return words.every(word=>{
     const term=alias(word.replace(/^\((.+)\)$/,'$1').replace(/码$/,''))
     if(sizes.includes(term))return sizeOf(item)===term

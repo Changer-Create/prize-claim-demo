@@ -187,7 +187,7 @@ function stockIndex(items){
     const name=canon(item.name)
     const entry={id:item.id,name,words:(item.name.match(specs)||[]).map(w=>normalizeWord(canon(w)))}
     active.push(entry)
-    codes.set(item.sku.toUpperCase(),entry)
+    if(item.sku)codes.set(item.sku.toUpperCase(),entry)
     if(!names.has(name))names.set(name,[])
     names.get(name).push(entry)
   }
@@ -246,7 +246,7 @@ function draftFrom(raw,meta,mode,stock){
       unit=quantities.at(-1)?.[2]||''
       s=s.replace(amount,' ').replace(/(?:每箱|每盒|每包|每袋|每套|每个|各装)\s*(?:含|装|有)?|[×*]/g,' ')
     }
-    q=undefined;warnings.push('包含多种数量，请核对单位和总数')
+    q=undefined;warnings.push('包含多种数量，请填写实际总数')
   }
   if(vagueAmount.test(raw.replace(/[a-z]-?\d+(?:[-‐–]\d+)*/gi,''))){
     s=s.replace(/[零一二两三四五六七八九十百千万\d]+\s*(?:[-~至到]\s*)?$/,' ')
@@ -258,7 +258,7 @@ function draftFrom(raw,meta,mode,stock){
   const base=splitSpec(s)
   const spec=[base.spec,data.spec].filter(Boolean).join(' ')
   const name=base.name||(!spec?s:meta.previousName||'')
-  if(data.unit&&unit&&data.unit!==unit){warnings.push('文字中的单位不一致');q=undefined}
+  if(data.unit&&unit&&data.unit!==unit){warnings.push('描述有冲突，请填写实际总数');q=undefined}
   if(q===undefined&&!warnings.length)warnings.push('请核对数量')
   const row={raw,name,spec,quantity:q,unit:data.unit||unit||'',note:data.note||'',party:data.party||'',
     sku:data.sku||'',category:data.category||'',threshold:data.threshold??0,location:data.location||'',
@@ -268,6 +268,11 @@ function draftFrom(raw,meta,mode,stock){
   const byName=candidates(name,spec,stock)
   const coded=stock.codes.get(data.sku?.toUpperCase())
   const matches=!data.sku?byName:coded&&((!name&&!spec)||byName.includes(coded))?[coded]:[]
+  // A carton may contain multiple pieces. Require the operator to supply the actual count.
+  if(q!=null&&/^(箱|打)$/.test(unit)){
+    row.quantity=undefined
+    warnings.push('请核对包装内的实际总数')
+  }
   row.candidates=matches.map(i=>i.id)
   row.itemId=matches.length===1?matches[0].id:undefined
   return row
@@ -354,7 +359,7 @@ export function recognizeInventory(text,{mode='NEW',items=[]}={}){
       }
     }
   }
-  if(!rows.length)throw Error('没有找到物品，请补充名称或编码')
+  if(!rows.length)throw Error('没有找到物品，请补充物品名称')
   if(rows.length>1000)throw Error('每批最多 1000 种物品，请分批处理')
   return {rows,party:batch.party,note:batch.note,kind:batch.kind}
 }
