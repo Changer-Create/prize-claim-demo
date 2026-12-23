@@ -3,7 +3,7 @@ import { Present } from '@element-plus/icons-vue'
 import { when } from '../domain.js'
 import { useTicket } from '../api/useTicket.js'
 import TicketStatus from '../components/TicketStatus.vue'
-const {ticket:record,failure,checking,refresh}=useTicket('/public/claim')
+const {ticket:record,failure,checking,refresh,invalid,reselect}=useTicket('/public/claim')
 </script>
 <template>
   <div class="mobile-flow ticket-page">
@@ -13,7 +13,7 @@ const {ticket:record,failure,checking,refresh}=useTicket('/public/claim')
     </header>
     <main v-if="record" class="ticket-main">
       <el-result v-if="record.status==='CLAIMED'" icon="success" title="奖品已领取" :sub-title="'领取时间 '+when(record.claimed_time)"/>
-      <div v-else-if="record.activity_status!=='ACTIVE' || record.claim_mode!=='STAFF_VERIFY'" class="no-results">活动状态或领取方式已更新，请重新查询</div>
+      <TicketStatus v-else-if="record.activity_status!=='ACTIVE' || record.claim_mode!=='STAFF_VERIFY'" invalid failure="活动状态或领取方式已更新，请重新查询" @reselect="reselect"/>
       <template v-else>
         <div class="status-dot">待工作人员核销</div>
         <h1>请向工作人员展示领取码</h1>
@@ -26,6 +26,6 @@ const {ticket:record,failure,checking,refresh}=useTicket('/public/claim')
         <div class="ticket-actions"><el-button :loading="checking" @click="refresh">刷新领取状态</el-button></div>
       </template>
     </main>
-    <TicketStatus v-else :failure="failure" @refresh="refresh"/>
+    <TicketStatus v-else :failure="failure" :invalid="invalid" @refresh="refresh" @reselect="reselect"/>
   </div>
 </template>

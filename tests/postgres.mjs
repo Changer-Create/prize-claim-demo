@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import pg from 'pg'
 import { testDepartments } from './department-db.mjs'
+import { testClaimVerification } from './verification-db.mjs'
 import { testInventoryBatches } from './inventory-batch-db.mjs'
 
 const fixture = process.env.AWARD_BASELINE_SQL
@@ -333,6 +334,7 @@ async function verify() {
   await balance(sample2,3,0)
   console.log('PASS pending winners, restricted access, counts, archival, partial stock, duplicate and concurrent allocation, issue and release')
   await testDepartments({owner,event,win,postItem,balance,get,post,rpc,staffCall,pub,call,race,edit,del})
+  await testClaimVerification({owner,event,win,postItem,balance,get,staffCall,call,edit,race,rpc})
   await testInventoryBatches({owner,post,postItem,getItem,balance,race,call,staffCall,admin,event,win})
   const sums=await owner.query(`select i.sku from inventory.items i where i.on_hand<>coalesce(
     (select sum(delta) from inventory.movements m where m.item_id=i.id),0) or i.reserved<>coalesce(

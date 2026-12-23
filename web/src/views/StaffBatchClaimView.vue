@@ -2,15 +2,14 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Present } from '@element-plus/icons-vue'
-import { when } from '../domain.js'
-import { api, report } from '../api/client.js'
-import { useTicket } from '../api/useTicket.js'
+import { useVerification } from '../api/useTicket.js'
+import VerificationResult from '../components/VerificationResult.vue'
 import PrizeSummary from '../components/PrizeSummary.vue'
 import TicketStatus from '../components/TicketStatus.vue'
 
 const router=useRouter()
-const {ticket:batch,failure,refresh,endpoint}=useTicket('/claim-batches')
-const loading=ref(false), remark=ref('')
+const {ticket:batch,failure,invalid,refresh,loading,confirmed,verify}=useVerification('/claim-batches')
+const remark=ref('')
 const expanded=ref(false),search=ref('')
 const groups=computed(()=>{
   const map=new Map()
@@ -26,20 +25,11 @@ const matching=computed(()=>{
   const q=search.value.trim().toLowerCase()
   return !q?groups.value:groups.value.filter(g=>g.name.toLowerCase().includes(q) || g.no.toLowerCase().includes(q))
 })
-async function confirm(){
-  if(loading.value) return
-  loading.value=true
-  try{
-    const quantity=batch.value.records.reduce((sum,item)=>sum+item.quantity,0)
-    const dept=batch.value.pickup_department
-    await ElMessageBox.confirm('确认向 '+(dept?dept+' · ':'')+batch.value.receiver_name+' 一次发放 '+groups.value.length+' 人共 '+quantity+' 件奖品吗？核销后不可撤销。','确认全部发放',{confirmButtonText:'确认全部发放',type:'warning'})
-    const {data}=await api.post(endpoint+'/confirm',{remark:remark.value})
-    batch.value={...batch.value,status:'COMPLETED',completed_at:data.completedAt}
-    ElMessage.success('整批核销成功')
-  }catch(e){
-    report(e)
-    if(e instanceof Error) await refresh()
-  }finally{loading.value=false}
+function confirm(){
+  const quantity=batch.value.records.reduce((sum,item)=>sum+item.quantity,0)
+  const dept=batch.value.pickup_department
+  const text='确认向 '+(dept?dept+' · ':'')+batch.value.receiver_name+' 一次发放 '+groups.value.length+' 人共 '+quantity+' 件奖品吗？核销后不可撤销。'
+  return verify({text,title:'确认全部发放'},{remark:remark.value})
 }
 </script>
 <template>
@@ -49,9 +39,7 @@ async function confirm(){
       <el-button text @click="router.push('/staff/scan')">返回扫码</el-button>
     </header>
     <main v-if="batch">
-      <el-result v-if="batch.status==='COMPLETED'" icon="success" title="该领取批次已完成" :sub-title="when(batch.completed_at)">
-        <template #extra><el-button type="primary" @click="router.push('/staff/scan')">继续扫码</el-button></template>
-      </el-result>
+      <VerificationResult v-if="batch.status==='COMPLETED'" batch :confirmed="confirmed" :time="batch.completed_at" :staff="batch.staff_name"/>
       <template v-else>
         <div class="verify-heading"><span>待领取批次</span><h1>{{batch.receiver_name}} · {{batch.receiver_employee_no}}</h1><p>实际领取人 · {{batch.activity_name}}</p></div>
         <section v-if="batch.pickup_department" class="pickup-notice"><strong>一键代领 · {{batch.pickup_department}}</strong>
@@ -80,7 +68,7 @@ async function confirm(){
         <el-button class="batch-confirm" type="primary" size="large" :loading="loading" @click="confirm">确认全部发放</el-button>
       </template>
     </main>
-    <TicketStatus v-else :failure="failure" @refresh="refresh"/>
+    <TicketStatus v-else :failure="failure" :invalid="invalid" staff @refresh="refresh"/>
   </div>
 </template>
 <style scoped>

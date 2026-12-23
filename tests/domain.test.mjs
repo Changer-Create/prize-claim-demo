@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { inbound, outbound, signed, deltaText, when, projectBalance, canReverse, scanPath, filterItems, isLow, emptyOverview, kinds } from '../web/src/domain.js'
+import { inbound, outbound, signed, deltaText, when, projectBalance, canReverse, scanPath, resolveScan, filterItems, isLow, emptyOverview, kinds } from '../web/src/domain.js'
 
 const prize = { sku:'A-01', name:'冰箱贴', category:'周边', location:'B2', for_prize:true, on_hand:9, reserved:5, available:4, active:true, threshold:4 }
 const supply = { sku:'B-02', name:'收纳盒', category:'包装', for_prize:false, reserved:0, available:10, active:true, threshold:2 }
@@ -36,9 +36,24 @@ test('仅支持冲正未冲正、有数量变化的非活动出入库',()=>{
 })
 test('扫码只导航到本站合法凭证，兼容旧领取链接、大小写和尾部参数',()=>{
   const id='1a'.repeat(24)
-  for(const input of [id,'/ticket/'+id,'/staff/claim/'+id+'?client=github-system']) assert.equal(scanPath(input),'/staff/claim/'+id)
+  for(const input of ['/ticket/'+id,'/staff/claim/'+id+'?client=github-system']) assert.equal(scanPath(input),'/staff/claim/'+id)
   for(const input of ['https://example.org/system/#/batch/'+id+'/','/staff/batch/'+id,('/BATCHES/'+id).toUpperCase()]) assert.equal(scanPath(input),'/staff/batch/'+id)
-  for(const input of ['bad',id+'0','javascript:alert(1)','/activity/'+id,'/cards/'+id,'/claim/'+'m'.repeat(48)]) assert.equal(scanPath(input),'')
+  for(const input of [id,'bad',id+'0','javascript:alert(1)','/activity/'+id,'/cards/'+id,'/claim/'+'m'.repeat(48)]) assert.equal(scanPath(input),'')
+})
+test('裸码由已登录核销端判别，经由二维码和带参数的链接时保留类型',async()=>{
+  const code='ab12'.repeat(12)
+  for(const kind of ['claim','batch']) {
+    assert.equal(await resolveScan(' '+code.toUpperCase()+' ',async token=>{
+      assert.equal(token,code)
+      return {kind}
+    }),'/staff/'+kind+'/'+code)
+  }
+  const noLookup=()=>assert.fail('带类型的链接或格式错误的输入不需要查裸码')
+  assert.equal(await resolveScan('https://example.org/system/?v=1#/batch/'+code+'?a=2',noLookup),'/staff/batch/'+code)
+  assert.equal(await resolveScan('/staff/claim/'+code,noLookup),'/staff/claim/'+code)
+  for(const value of ['123',code+'0','/cards/'+code,'/activity/'+code]) assert.equal(await resolveScan(value,noLookup),'')
+  await assert.rejects(resolveScan(code,async()=>({kind:'other'})),/未识别凭证/)
+  await assert.rejects(resolveScan(code,async()=>{throw new Error('服务中断')}),/服务中断/)
 })
 test('流水使用北京时间，旧格式本地时间不做二次转换',()=>{
   assert.equal(when('2026-01-01T17:02:03Z'),'2026-01-02 01:02:03')

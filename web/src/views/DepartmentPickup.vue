@@ -1,20 +1,25 @@
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, OfficeBuilding, Search, Refresh, CircleCheckFilled } from '@element-plus/icons-vue'
 import { api, errorMessage } from '../api/client.js'
 import { isQueryConnectionError, reportPrizeQuery } from '../api/prizeQuery.js'
 import { selectionBody } from '../department.js'
+import { ticketRoute } from '../claimReturn.js'
 import PrizeSummary from '../components/PrizeSummary.vue'
 
-const props=defineProps({person:{type:Object,required:true},options:{type:Array,required:true}})
+const props=defineProps({person:{type:Object,required:true},options:{type:Array,required:true},resume:Boolean})
 const emit=defineEmits(['close'])
 const router=useRouter()
 const activity=ref(props.options.length===1 ? props.options[0].activityToken : '')
 const option=computed(()=>props.options.find(o=>o.activityToken===activity.value))
 const input=ref(''),department=ref(''),loaded=ref(false),loading=ref(false),issuing=ref(false)
 const people=ref([]),checked=ref(new Set()),keyword=ref(''),review=ref(false),failure=ref('')
+const outdated=ref(false)
 let sequence=0
+onMounted(()=>{
+  if(props.resume && option.value) load(option.value.department)
+})
 const visible=computed(()=>{
   const term=keyword.value.trim().toLowerCase()
   return people.value.filter(p=>!term || p.name.toLowerCase().includes(term) || p.numberHint.includes(term))
@@ -46,6 +51,7 @@ function suggest(text,done){
 async function load(name){
   if(!name || option.value?.department!==name || issuing.value || loading.value) return
   const version=++sequence
+  outdated.value=false
   department.value=name
   failure.value=keyword.value=''
   checked.value.clear()
@@ -78,8 +84,9 @@ async function issue(){
   issuing.value=true
   try {
     const {data}=await api.post('/public/department-batches',selectionBody(props.person,option.value,records.value))
-    await router.push('/batch/'+data.batchToken)
+    await router.push(ticketRoute('/batch/'+data.batchToken,props.person,activity.value))
   } catch(e) {
+    outdated.value=e.response?.status===409
     failure.value=errorMessage(e)
     review.value=false
     loaded.value=false
@@ -120,7 +127,7 @@ async function issue(){
         </template>
       </div>
       <div v-if="failure" class="pick-field" role="alert">
-        {{failure}}<el-button class="full-action" @click="load(department)">重新加载待领清单</el-button>
+        {{failure}}<el-button class="full-action" @click="load(department)">{{outdated?'重新选择奖品':'重新加载待领清单'}}</el-button>
       </div>
       <div v-else-if="loading" class="no-results" role="status">正在查询本部门待领奖品…</div>
       <template v-else-if="loaded">

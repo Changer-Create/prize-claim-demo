@@ -6,6 +6,7 @@ import PickupAction from '../components/PickupAction.vue'
 import { api,report } from '../api/client.js'
 import { isQueryConnectionError, reportPrizeQuery } from '../api/prizeQuery.js'
 import { when,stateName } from '../domain.js'
+import { ticketRoute, takeClaimContext } from '../claimReturn.js'
 const DepartmentPickup=defineAsyncComponent(()=>import('./DepartmentPickup.vue'))
 const pickupOptions=ref([]),picking=ref(false),pickupHint=ref(''),globalManual=ref(false)
 const route=useRoute(),router=useRouter()
@@ -25,7 +26,16 @@ const groups=computed(()=>[{employeeName:form.employeeName,employeeNo:form.emplo
 const receiver=()=>({receiverName:form.employeeName,receiverEmployeeNo:form.employeeNo,activityToken:token})
 const prefix=global?'/public/global-':'/public/'
 const emptyPerson=()=>({employeeName:'',employeeNo:''})
-onMounted(loadActivity)
+const resumePickup=ref(false),outdated=ref(false)
+onMounted(async()=>{
+  const context=takeClaimContext(route.path)
+  if(context) Object.assign(form,{employeeName:context.employeeName,employeeNo:context.employeeNo})
+  await loadActivity()
+  if(!context || !open.value) return
+  resumePickup.value=context.department && departmentOpen.value
+  await query(resumePickup.value)
+  if(!picking.value) resumePickup.value=false
+})
 async function loadActivity(){
   if(global || busy.value) return
   busy.value=true
@@ -44,6 +54,7 @@ async function query(wantsPickup=false) {
   try {
     pickupHint.value=''
     const {data}=await api.post(prefix+'query',{...form})
+    outdated.value=false
     pickupOptions.value=data.pickupOptions || []
     globalManual.value=data.canRelaxedProxy===true
     if(wantsPickup && !pickupOptions.value.length){
@@ -84,11 +95,14 @@ async function submitBatch(){
     const {data}=await api.post(prefix+'claim-batches',{...receiver(),recordIds:all.value.map(r=>r.id),
       recordRevisions:Object.fromEntries(all.value.map(r=>[r.id,r.claim_revision])),claimMode:ev.value?.claim_mode,
       proxyPeople:proxyPeople.value.map(p=>({employeeName:p.employeeName,employeeNo:p.employeeNo}))})
-    router.push('/batch/'+data.batchToken)
-  } catch(e){report(e)}finally{busy.value=false}
+    await router.push(ticketRoute('/batch/'+data.batchToken,form))
+  } catch(e){
+    if(e.response?.status===409) outdated.value=true
+    report(e)
+  }finally{busy.value=false}
 }
 function reset(){
-  pickupOptions.value=[];picking.value=false;pickupHint.value=''
+  pickupOptions.value=[];picking.value=false;pickupHint.value='';outdated.value=false;resumePickup.value=false
   rows.value=[];proxyPeople.value=[];searched.value=false;found.value=false
 }
 </script>
@@ -100,7 +114,12 @@ function reset(){
         {{failed}}
         <el-button class="full-action" :loading="busy" @click="loadActivity">重新加载活动</el-button>
       </div>
-      <DepartmentPickup v-else-if="picking" :person="form" :options="pickupOptions" @close="picking=false"/>
+      <DepartmentPickup v-else-if="picking" :person="form" :options="pickupOptions" :resume="resumePickup" @close="picking=false;resumePickup=false"/>
+      <div v-else-if="outdated" class="no-results" role="alert">
+        领取清单需要重新核对，请刷新后再选择奖品。
+        <el-button class="full-action" type="primary" :loading="busy" @click="query()">重新选择奖品</el-button>
+        <el-button link class="full-action" :disabled="busy" @click="reset">返回重新查询</el-button>
+      </div>
       <template v-else-if="!searched">
         <div class="query-intro">
           <img class="mascot" src="/stickers/stock.webp" alt="立小麒抱着奖品" width="112" height="112"/>
@@ -135,7 +154,7 @@ function reset(){
                 <h2>{{record.prize_name}} × {{record.quantity}} {{record.unit}}</h2>
                 <p v-if="record.status==='CLAIMED'">{{record.claim_type==='PROXY'?'由 '+record.actual_receiver+' 代领':'本人领取'}} · {{when(record.claimed_time)}}</p>
               </section></div>
-              <el-button v-if="!global && !index && !self && open && record.claim_token" @click="router.push('/ticket/'+record.claim_token)">展示单笔领取码</el-button>
+              <el-button v-if="!global && !index && !self && open && record.claim_token" @click="router.push(ticketRoute('/ticket/'+record.claim_token,form))">展示单笔领取码</el-button>
             </article>
           </section>
           <el-button v-if="found && canProxy && open" class="full-action" size="large" @click="addPeople">{{proxyPeople.length?'继续添加代领对象':'按姓名和工号代领'}}</el-button>

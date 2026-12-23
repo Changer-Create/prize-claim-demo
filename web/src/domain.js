@@ -31,10 +31,18 @@ export function projectBalance(item,mode,quantity) {
   const onHand=mode==='COUNT' ? quantity : item.on_hand + (mode==='IN' ? quantity : -quantity)
   return {onHand,available:onHand-item.reserved}
 }
+// Explicit links carry their type. Bare codes must be classified by the staff API.
 export function scanPath(raw) {
-  const value=String(raw).trim().split('?')[0].replace(/\/$/,'')
-  const match=value.match(/(?:^|\/)(?:(batch|batches|claim|ticket)\/)?([a-f0-9]{48})$/i)
+  const value=String(raw).trim().split('#').at(-1).split('?')[0].replace(/\/$/,'')
+  const match=value.match(/(?:^|\/)(batch|batches|claim|ticket)\/([a-f0-9]{48})$/i)
   if (!match) return ''
-  if (value.includes('/') && !match[1]) return ''
-  return '/staff/' + (match[1]?.toLowerCase().startsWith('batch') ? 'batch/' : 'claim/') + match[2].toLowerCase()
+  return '/staff/' + (match[1].toLowerCase().startsWith('batch') ? 'batch/' : 'claim/') + match[2].toLowerCase()
+}
+export async function resolveScan(raw,lookup) {
+  const value=String(raw).trim()
+  if (!/^[a-f0-9]{48}$/i.test(value)) return scanPath(value)
+  const token=value.toLowerCase()
+  const {kind}=await lookup(token)
+  if(kind!=='batch' && kind!=='claim') throw new Error('未识别凭证类型，请使用完整链接或二维码')
+  return '/staff/'+kind+'/'+token
 }

@@ -1,29 +1,24 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Present } from '@element-plus/icons-vue'
-import { when } from '../domain.js'
-import { api, report } from '../api/client.js'
-import { useTicket } from '../api/useTicket.js'
+import { useVerification } from '../api/useTicket.js'
 import TicketStatus from '../components/TicketStatus.vue'
+import VerificationResult from '../components/VerificationResult.vue'
 
 const router=useRouter()
-const {ticket:record,failure,refresh,endpoint}=useTicket('/claims')
-const loading=ref(false)
+const {ticket:record,failure,invalid,refresh,loading,confirmed,verify}=useVerification('/claims')
 const form=reactive({claimType:'SELF',actualReceiver:'',actualReceiverNo:'',remark:''})
-async function confirm(){
-  if(loading.value) return
-  if(form.claimType==='PROXY' && (!form.actualReceiver || !form.actualReceiverNo)) return ElMessage.warning('请补充实际领取人姓名和工号')
-  loading.value=true
-  try {
-    const recipient=form.claimType==='PROXY'?form.actualReceiver:record.value.employee_name
-    await ElMessageBox.confirm('确认向 '+recipient+' 发放“'+record.value.prize_name+' × '+record.value.quantity+' '+record.value.unit+'”吗？核销后不可撤销。','确认发放',{confirmButtonText:'确认发放',type:'warning'})
-    record.value=(await api.post(endpoint+'/confirm',form)).data
-    ElMessage.success('核销成功')
-  } catch(e){
-    report(e)
-    if(e instanceof Error) await refresh()
-  } finally { loading.value=false }
+watch(record,current=>{
+  if(current?.allow_relaxed_proxy!==1) Object.assign(form,{claimType:'SELF',actualReceiver:'',actualReceiverNo:''})
+})
+function confirm(){
+  const proxy=form.claimType==='PROXY'
+  if(proxy && record.value.allow_relaxed_proxy!==1) return ElMessage.warning('本场单笔码仅限本人领取')
+  if(proxy && (!form.actualReceiver || !form.actualReceiverNo)) return ElMessage.warning('请补充实际领取人姓名和工号')
+  const recipient=proxy?form.actualReceiver:record.value.employee_name
+  const text='确认向 '+recipient+' 发放“'+record.value.prize_name+' × '+record.value.quantity+' '+record.value.unit+'”吗？核销后不可撤销。'
+  return verify({text,title:'确认发放'},proxy?{...form}:{claimType:'SELF',remark:form.remark})
 }
 </script>
 <template>
@@ -33,10 +28,8 @@ async function confirm(){
       <el-button text @click="router.push('/staff/scan')">返回扫码</el-button>
     </header>
     <main v-if="record">
-      <el-result v-if="record.status==='CLAIMED'" icon="success" title="该奖品已核销" :sub-title="when(record.created_time || record.claimed_time)+' · '+(record.staff_name || '')">
-        <template #extra><el-button type="primary" @click="router.push('/staff/scan')">继续扫码</el-button></template>
-      </el-result>
-      <div v-else-if="record.activity_status!=='ACTIVE' || record.claim_mode!=='STAFF_VERIFY'" class="no-results">活动状态或领取方式已更新，请重新查询</div>
+      <VerificationResult v-if="record.status==='CLAIMED'" :confirmed="confirmed" :time="record.created_time || record.claimed_time" :staff="record.staff_name"/>
+      <TicketStatus v-else-if="record.activity_status!=='ACTIVE' || record.claim_mode!=='STAFF_VERIFY'" invalid staff failure="活动状态或领取方式已更新，请重新查询"/>
       <template v-else>
         <div class="verify-heading"><span>待领取</span><h1>请核对中奖信息</h1><p>{{ record.activity_name }}</p></div>
         <div class="verify-card">
@@ -49,8 +42,9 @@ async function confirm(){
         </div>
         <div class="claim-form">
           <h3>领取方式</h3>
-          <el-radio-group v-model="form.claimType"><el-radio-button value="SELF">本人领取</el-radio-button><el-radio-button value="PROXY">他人代领</el-radio-button></el-radio-group>
-          <div v-if="form.claimType==='PROXY'" class="proxy-fields">
+          <el-radio-group v-if="record.allow_relaxed_proxy===1" v-model="form.claimType" :disabled="loading"><el-radio-button value="SELF">本人领取</el-radio-button><el-radio-button value="PROXY">他人代领</el-radio-button></el-radio-group>
+          <p v-else class="limited-pickup">单笔码仅限本人领取。<span v-if="record.allow_department_proxy">代领同部门奖品，请让领取人使用“一键代领”生成统一领取码。</span></p>
+          <div v-if="record.allow_relaxed_proxy===1 && form.claimType==='PROXY'" class="proxy-fields">
             <el-input v-model.trim="form.actualReceiver" size="large" placeholder="实际领取人姓名" maxlength="100"/>
             <el-input v-model.trim="form.actualReceiverNo" size="large" placeholder="实际领取人工号" maxlength="80"/>
           </div>
@@ -59,6 +53,9 @@ async function confirm(){
         </div>
       </template>
     </main>
-    <TicketStatus v-else :failure="failure" @refresh="refresh"/>
+    <TicketStatus v-else :failure="failure" :invalid="invalid" staff @refresh="refresh"/>
   </div>
 </template>
+<style scoped>
+.limited-pickup{margin:0;padding:12px 15px;background:#e7f1ff;border-radius:12px;color:#184f93;font-size:14px;line-height:1.65}
+</style>

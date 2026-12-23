@@ -4,7 +4,7 @@ import { when } from '../domain.js'
 import { useTicket } from '../api/useTicket.js'
 import PrizeSummary from '../components/PrizeSummary.vue'
 import TicketStatus from '../components/TicketStatus.vue'
-const {ticket:batch,failure,checking,refresh}=useTicket('/public/batches')
+const {ticket:batch,failure,checking,refresh,invalid,reselect}=useTicket('/public/batches')
 </script>
 <template>
   <div class="mobile-flow ticket-page">
@@ -28,6 +28,6 @@ const {ticket:batch,failure,checking,refresh}=useTicket('/public/batches')
         <div class="ticket-actions"><el-button :loading="checking" @click="refresh">刷新领取状态</el-button></div>
       </template>
     </main>
-    <TicketStatus v-else :failure="failure" @refresh="refresh"/>
+    <TicketStatus v-else :failure="failure" :invalid="invalid" @refresh="refresh" @reselect="reselect"/>
   </div>
 </template>

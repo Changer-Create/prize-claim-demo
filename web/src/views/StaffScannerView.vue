@@ -1,14 +1,15 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { user as readUser, logout } from '../api/client.js'
-import { scanPath } from '../domain.js'
+import { api, errorMessage, user as readUser, logout } from '../api/client.js'
+import { resolveScan } from '../domain.js'
 import { Back, Camera, FullScreen, Picture, SwitchButton } from '@element-plus/icons-vue'
 
 const router=useRouter(), user=readUser()
 const cameraError=ref(''), cameraStarted=ref(false), startingCamera=ref(false)
 const video=ref(), upload=ref(), manual=ref(''), reading=ref(false)
-let sequence=0, stream=null, timer, navigating=false, destroyed=false, resume=false
+const navigating=ref(false)
+let sequence=0, stream=null, timer, destroyed=false, resume=false
 
 function stopCamera(){
   sequence++
@@ -19,13 +20,23 @@ function stopCamera(){
   cameraStarted.value=false
   startingCamera.value=false
 }
-function go(value){
-  if(navigating || destroyed) return
-  const path=scanPath(value)
-  if(!path){cameraError.value='请使用员工的领取二维码或完整凭证链接';return}
-  navigating=true
-  stopCamera()
-  router.push(path).finally(()=>{navigating=false})
+async function go(value){
+  if(navigating.value || destroyed) return
+  navigating.value=true
+  cameraError.value=''
+  try{
+    const path=await resolveScan(value,async code=>(await api.get('/claim-codes/'+code)).data)
+    if(destroyed) return
+    if(!path){cameraError.value='请使用员工的领取二维码、完整链接或 48 位凭证码';return}
+    stopCamera()
+    await router.push(path)
+  }catch(error){
+    // Avoid continuously retrying an unknown code visible in the camera.
+    if(!destroyed){
+      stopCamera()
+      cameraError.value=errorMessage(error)
+    }
+  }finally{navigating.value=false}
 }
 function decoder(read){
   const canvas=document.createElement('canvas')
@@ -42,7 +53,7 @@ function decoder(read){
   }
 }
 async function startCamera(){
-  if(startingCamera.value || cameraStarted.value || destroyed || navigating || document.hidden) return
+  if(startingCamera.value || cameraStarted.value || destroyed || navigating.value || document.hidden) return
   cameraError.value=''
   if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){
     cameraError.value='当前环境无法使用摄像头。请使用 HTTPS 浏览器，或选择二维码图片。'
@@ -71,7 +82,7 @@ async function startCamera(){
     },{once:true})
     function next(){
       if(request!==sequence) return
-      if(!reading.value && target.readyState>=2) {
+      if(!reading.value && !navigating.value && target.readyState>=2) {
         try{
           const value=scan(target,target.videoWidth,target.videoHeight)
           if(value) go(value)
@@ -97,7 +108,7 @@ async function startCamera(){
 async function readPhoto(event){
   const file=event.target.files?.[0]
   event.target.value=''
-  if(!file || reading.value) return
+  if(!file || reading.value || navigating.value) return
   if(file.size>12*1024*1024){cameraError.value='请选择不超过 12 MB 的图片';return}
   reading.value=true
   const src=URL.createObjectURL(file)
@@ -107,7 +118,7 @@ async function readPhoto(event){
     const [{default:read}]=await Promise.all([import('jsqr'),img.decode()])
     const value=decoder(read)(img,img.naturalWidth,img.naturalHeight,true)
     if(!value) throw new Error()
-    go(value)
+    await go(value)
   }catch{cameraError.value='未识别到二维码，请使用清晰的领取码图片。'}
   finally{reading.value=false;URL.revokeObjectURL(src)}
 }
@@ -160,12 +171,12 @@ onBeforeUnmount(()=>{
         </div>
       </div>
       <el-alert v-if="cameraError" :title="cameraError" type="warning" :closable="false"/>
-      <el-button class="full-action" :icon="Picture" :loading="reading" @click="upload.click()">从图片识别领取码</el-button>
+      <el-button class="full-action" :icon="Picture" :loading="reading" :disabled="navigating" @click="upload.click()">从图片识别领取码</el-button>
       <input hidden ref="upload" type="file" accept="image/png,image/jpeg,image/webp" @change="readPhoto"/>
       <div class="manual-entry">
         <el-divider>或手动输入</el-divider>
-        <el-input v-model="manual" @keyup.enter="go(manual)" size="large" placeholder="粘贴领取链接或凭证码">
-          <template #append><el-button @click="go(manual)">查询</el-button></template>
+        <el-input v-model="manual" :disabled="reading || navigating" @keyup.enter="go(manual)" size="large" placeholder="粘贴领取链接或凭证码">
+          <template #append><el-button :loading="navigating" :disabled="reading" @click="go(manual)">查询</el-button></template>
         </el-input>
       </div>
     </main>
