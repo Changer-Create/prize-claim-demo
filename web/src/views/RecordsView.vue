@@ -5,6 +5,8 @@ import { api,report } from '../api/client.js'
 import { exportBook,readBook,winnerColumns } from '../api/excel.js'
 import { when } from '../domain.js'
 import { pendingGroups } from '../allocation.js'
+import { departmentLabel,unassigned } from '../department.js'
+import DepartmentEditor from './DepartmentEditor.vue'
 import AllocationDialog from './AllocationDialog.vue'
 const props=defineProps({mode:String})
 const {selected,loadActivities}=inject('events')
@@ -15,7 +17,18 @@ const rows=ref([]),stock=ref([]),loading=ref(false),busy=ref(false),dialog=ref(f
 const keyword=ref(''),status=ref(''),picker=ref(),page=ref(1),size=30
 const title={winners:'中奖名单',stocks:'活动预留',claims:'领取记录'}[props.mode]
 const choices=computed(()=>stock.value.filter(i=>i.active && i.for_prize))
-const allocator=ref(),pendingImport=ref(false)
+const allocator=ref(),pendingImport=ref(false),departmentEditor=ref()
+const deptFilter=ref(''),missingOnly=ref(false)
+const departments=computed(()=>[...new Set(rows.value.map(r=>r.department).filter(s=>!unassigned(s)))].sort((a,b)=>a.localeCompare(b,'zh-CN')))
+const needsDepartment=computed(()=>new Set(rows.value.filter(r=>r.status!=='CLAIMED' && unassigned(r.department)).map(r=>r.employee_no)).size)
+function filterMissing(){
+  missingOnly.value=!missingOnly.value
+  deptFilter.value=keyword.value=status.value=''
+  page.value=1
+}
+function suggestDepartment(q,done){
+  done(departments.value.filter(d=>d.toLowerCase().includes(q.trim().toLowerCase())).slice(0,40).map(value=>({value})))
+}
 const groups=computed(()=>pendingGroups(rows.value))
 const people=computed(()=>new Set(rows.value.map(r=>r.employee_no)).size)
 const pendingTotal=computed(()=>groups.value.reduce((sum,g)=>sum+g.quantity,0))
@@ -28,10 +41,13 @@ const quantities=computed(()=>rows.value.reduce((out,r)=>{
 const stateLabel=r=>({CLAIMED:'已领取',WAITING:'待领取',PENDING:'待分配'})[r.status] || '—'
 function togglePending(){
   status.value=status.value==='PENDING'?'':'PENDING'
-  keyword.value=''
+  keyword.value=deptFilter.value=''
+  missingOnly.value=false
   page.value=1
 }
 const filtered=computed(()=>rows.value.filter(r=>{
+  if(missingOnly.value && (!unassigned(r.department) || r.status==='CLAIMED')) return false
+  if(deptFilter.value && r.department!==deptFilter.value) return false
   if(status.value && (props.mode==='claims'?r.claim_type:r.status)!==status.value) return false
   return [r.employee_name,r.employee_no,r.prize_name,r.department,r.actual_receiver,r.actual_receiver_no,r.sku]
     .some(v=>String(v||'').toLowerCase().includes(keyword.value.trim().toLowerCase()))
@@ -46,6 +62,8 @@ async function load(){
       props.mode==='winners'?api.get('/inventory/overview'):null])
     rows.value=props.mode==='winners' ? [...main.data.records,...main.data.pending.map(p=>({...p,status:'PENDING'}))] : main.data
     if(!pendingTotal.value && status.value==='PENDING') status.value=''
+    if(!needsDepartment.value) missingOnly.value=false
+    if(!departments.value.includes(deptFilter.value)) deptFilter.value=''
     stock.value=inventory?.data.items || []
     page.value=1
   } catch(e){report(e)} finally{loading.value=false}
@@ -100,10 +118,11 @@ async function importList(e) {
       await api.post(base+'/import',data)
     }else{
       const sheet=await readBook(file,['姓名','工号','奖品名称','数量'],10000)
-      const data=sheet.map(x=>({employeeName:x['姓名'],employeeNo:x['工号'],department:x['部门']||'',prizeName:x['奖品名称'],quantity:x['数量']}))
+      const data=sheet.map(x=>({employeeName:x['姓名'],employeeNo:x['工号'],department:x[departmentLabel]||'',prizeName:x['奖品名称'],quantity:x['数量']}))
       const count=new Map()
       const seen=new Set()
       data.forEach((row,n)=>{
+        if([...row.department].length>120) throw new Error('第 '+(n+2)+' 行的部门不能超过 120 个字')
         if(!row.employeeName || !row.employeeNo || !row.prizeName || !/^[1-9][0-9]{0,7}$/.test(row.quantity)) throw new Error('第 '+(n+2)+' 行缺少姓名、工号、奖品或正整数数量')
         const key=JSON.stringify([row.employeeNo,row.prizeName])
         if(seen.has(key)) throw new Error('第 '+(n+2)+' 行工号和奖品重复')
@@ -137,11 +156,11 @@ function template(){
 }
 function exportList(){
   const header=props.mode==='claims'?
-    ['活动','姓名','工号','部门','奖品名称','数量','领取方式','实际领取人','实际领取工号','模式','批次','领取时间','核销人员','备注']:
+    ['活动','姓名','工号',departmentLabel,'奖品名称','数量','领取方式','一键代领部门','实际领取人','实际领取工号','模式','批次','领取时间','核销人员','备注']:
     [...winnerColumns,'领取状态','领取时间']
   const data=filtered.value.map(r=>{
     const common=[r.employee_name,r.employee_no,r.department,r.prize_name,r.quantity]
-    return props.mode==='claims'?[event.value.name,...common,r.claim_type==='PROXY'?'代领':'本人',r.actual_receiver,r.actual_receiver_no,
+    return props.mode==='claims'?[event.value.name,...common,r.claim_type==='PROXY'?'代领':'本人',r.pickup_department||'',r.actual_receiver,r.actual_receiver_no,
       r.claim_mode==='SELF_CLAIM'?'员工自领取':'工作人员核销',r.claim_batch_id||'',when(r.claimed_time),r.staff_name,r.remark]:
       [...common,stateLabel(r),when(r.claimed_time)]
   })
@@ -156,6 +175,7 @@ onMounted(load)
       <div v-if="event" class="actions">
         <template v-if="mode==='winners'">
           <el-button @click="template">下载模板</el-button>
+          <el-button :disabled="!canEdit || !rows.some(r=>r.status!=='CLAIMED')" @click="departmentEditor.open()">批量更新部门</el-button>
           <el-button :disabled="!canEdit" :loading="busy" @click="selectFile(false)">导入 Excel</el-button>
           <el-button :disabled="!canEdit" @click="selectFile(true)">导入待分配</el-button>
           <input hidden ref="picker" type="file" accept=".xlsx,.xls" @change="importList"/>
@@ -172,6 +192,9 @@ onMounted(load)
           <span>中奖 <b>{{people}}</b> 人</span><span>共 <b>{{quantities.total}}</b> 份</span>
           <span>{{isEnded?'未领取':'已预留'}} <b>{{quantities.waiting}}</b> 份</span>
           <span>已领取 <b>{{quantities.claimed}}</b> 份</span>
+          <button v-if="needsDepartment" type="button" :aria-pressed="missingOnly" @click="filterMissing">
+            缺部门 <b>{{needsDepartment}}</b> 人 · {{missingOnly?'显示全部':'查看'}}
+          </button>
           <button v-if="pendingTotal" type="button" :aria-pressed="status==='PENDING'" @click="togglePending">
             待分配 <b>{{pendingTotal}}</b> 份 · {{status==='PENDING'?'显示全部':'仅看待分配'}}
           </button>
@@ -185,7 +208,11 @@ onMounted(load)
         </div>
       </template>
       <div class="filters">
-        <el-input clearable v-model="keyword" :placeholder="mode==='stocks'?'搜索物品名称或编码':'搜索姓名、工号或奖品'" @input="page=1"/>
+        <el-input clearable v-model="keyword" :placeholder="mode==='stocks'?'搜索物品名称或编码':'搜索姓名、工号、部门或奖品'" @input="page=1"/>
+        <el-select v-if="mode!=='stocks'" v-model="deptFilter" filterable clearable placeholder="全部部门"
+          aria-label="按部门筛选" class="department-select" @change="missingOnly=false;page=1">
+          <el-option v-for="d in departments" :key="d" :value="d" :label="d"/>
+        </el-select>
         <el-select v-if="mode!=='stocks'" v-model="status" clearable placeholder="全部" @change="page=1">
           <template v-if="mode==='claims'"><el-option label="本人领取" value="SELF"/><el-option label="代领" value="PROXY"/></template>
           <template v-else><el-option label="待分配" value="PENDING"/><el-option label="待领取" value="WAITING"/><el-option label="已领取" value="CLAIMED"/></template>
@@ -203,12 +230,16 @@ onMounted(load)
           </tr></tbody>
         </table>
         <table v-else :class="['simple-table','mobile-rows',mode+'-list']">
-          <thead><tr><th>姓名 / 工号</th><th>部门</th><th>奖品</th><th>数量</th>
+          <thead><tr><th>姓名 / 工号</th><th>{{departmentLabel}}</th><th>奖品</th><th>数量</th>
             <template v-if="mode==='winners'"><th>状态</th><th>操作</th></template>
             <template v-else><th>领取人 / 工号</th><th>方式</th><th>领取时间 / 批次</th><th>核销人员</th><th>备注</th></template>
           </tr></thead>
           <tbody><tr v-for="r in filtered.slice((page-1)*size,page*size)" :key="r.status+'-'+r.id">
-            <td><b>{{r.employee_name}}</b><small>{{r.employee_no}}</small></td><td>{{r.department||'—'}}</td><td data-label="奖品">{{r.prize_name}}</td><td data-label="数量">{{r.quantity}}</td>
+            <td><b>{{r.employee_name}}</b><small>{{r.employee_no}}</small></td><td data-label="部门 / 公司" class="department-cell">
+              <button v-if="mode==='winners' && r.status!=='CLAIMED' && canEdit" type="button" class="name-link"
+                :aria-label="'修改'+r.employee_name+'的部门'" @click="departmentEditor.open(r)">{{r.department||'填写部门'}}</button>
+              <span v-else>{{r.department||'—'}}</span>
+            </td><td data-label="奖品">{{r.prize_name}}</td><td data-label="数量">{{r.quantity}}</td>
             <template v-if="mode==='winners'">
               <td><span class="chip" :class="r.status==='CLAIMED'?'plus':r.status==='PENDING'?'hold':'reserved'">{{stateLabel(r)}}</span></td>
               <td class="row-actions"><template v-if="r.status!=='CLAIMED' && canEdit">
@@ -218,7 +249,7 @@ onMounted(load)
               </template><span v-else>—</span></td>
             </template>
             <template v-else><td data-label="领取人">{{r.actual_receiver}}<small>{{r.actual_receiver_no}}</small></td>
-              <td data-label="领取方式">{{r.claim_type==='PROXY'?'代领':'本人领取'}}<small>{{r.claim_mode==='SELF_CLAIM'?'员工自领取':'工作人员核销'}}</small></td>
+              <td data-label="领取方式">{{r.claim_type==='PROXY'?'代领':'本人领取'}}<small>{{r.pickup_department?'一键代领':r.claim_mode==='SELF_CLAIM'?'员工自领取':'工作人员核销'}}</small></td>
               <td data-label="领取时间">{{when(r.claimed_time)}}<small v-if="r.claim_batch_id">#{{r.claim_batch_id}}</small></td><td data-label="核销人员">{{r.staff_name}}</td><td data-label="备注" class="wrap-note">{{r.remark||'—'}}</td>
             </template>
           </tr></tbody>
@@ -227,6 +258,7 @@ onMounted(load)
       <p v-if="!filtered.length && !loading" class="no-results">本活动暂无符合条件的记录</p>
       <el-pagination v-if="filtered.length>size" v-model:current-page="page" :total="filtered.length" :page-size="size" layout="prev,pager,next"/>
     </div>
+    <DepartmentEditor v-if="mode==='winners' && event" ref="departmentEditor" :base="base" :rows="rows" @saved="updated"/>
     <AllocationDialog v-if="mode==='winners'" ref="allocator" :base="base" :items="stock" @saved="updated"/>
     <el-dialog v-model="dialog" width="520px" :title="editing?'编辑中奖记录':'新增中奖记录'" :close-on-click-modal="false">
       <el-form label-position="top">
@@ -234,7 +266,8 @@ onMounted(load)
           <el-form-item label="员工姓名" required><el-input v-model="form.employeeName" maxlength="100"/></el-form-item>
           <el-form-item label="员工工号" required><el-input v-model="form.employeeNo" maxlength="80"/></el-form-item>
         </div>
-        <el-form-item label="部门"><el-input v-model="form.department" maxlength="120"/></el-form-item>
+        <el-form-item :label="departmentLabel"><el-autocomplete v-model="form.department" :fetch-suggestions="suggestDepartment"
+          placeholder="集团填一级部门，其他组织填旗下公司名称" maxlength="120" style="width:100%" clearable/></el-form-item>
         <el-form-item label="奖品" required><el-select v-model="form.prizeName" filterable placeholder="选择已建档的奖品">
           <el-option v-for="i in choices" :key="i.id" :label="i.name+' · 可用 '+i.available+' '+i.unit" :value="i.name"/>
         </el-select></el-form-item>
@@ -246,6 +279,12 @@ onMounted(load)
   </section>
 </template>
 <style scoped>
+.department-cell,.department-cell .name-link {white-space:normal;overflow-wrap:anywhere;line-height:1.6;text-align:left}
+.department-cell .name-link {font-size:14px;color:var(--primary);min-height:28px}
+.department-cell .name-link:hover {text-decoration:underline}
+.filters>.department-select.el-select {width:210px;max-width:100%}
+.prize-totals button+button {margin-left:0}
+@media(min-width:761px) {.simple-table .department-cell {min-width:120px;max-width:210px}}
 .prize-totals {display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap;margin:0 0 18px;font-size:14px;color:#445a7f}
 .prize-totals b {color:var(--navy);font-size:18px;margin:0 3px}
 .prize-totals button {margin-left:auto;background:#fff4dc;color:#87500e;border-radius:10px;padding:5px 12px}

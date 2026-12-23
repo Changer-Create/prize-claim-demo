@@ -43,7 +43,7 @@ async function confirm(){
           <dl>
             <div><dt>员工姓名</dt><dd>{{ record.employee_name }}</dd></div>
             <div><dt>员工工号</dt><dd>{{ record.employee_no }}</dd></div>
-            <div><dt>所属部门</dt><dd>{{ record.department || '—' }}</dd></div>
+            <div><dt>部门（旗下公司）</dt><dd>{{ record.department || '—' }}</dd></div>
           </dl>
           <div class="verify-prize"><span><Present/></span><div><small>发放奖品</small><h2>{{record.prize_name}}</h2><p>数量 × {{record.quantity}} {{record.unit}}</p></div></div>
         </div>

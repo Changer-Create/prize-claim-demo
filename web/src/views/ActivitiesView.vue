@@ -10,7 +10,8 @@ function open(row) {
   editing.value=row?.id
   Object.assign(form,{
     name:row?.name||'',description:row?.description||'',start_time:row?.start_time||'',end_time:row?.end_time||'',
-    status:row?.status||'NOT_STARTED',claim_mode:row?.claim_mode||'STAFF_VERIFY',allow_relaxed_proxy:Boolean(row?.allow_relaxed_proxy)
+    status:row?.status||'NOT_STARTED',claim_mode:row?.claim_mode||'STAFF_VERIFY',allow_relaxed_proxy:Boolean(row?.allow_relaxed_proxy),
+    allow_department_proxy:row?.allow_department_proxy ?? true
   })
   dialog.value=true
 }
@@ -88,7 +89,7 @@ async function importPack(event) {
               <td><button class="name-link" @click="goEvent(a.id)">{{a.name}}</button><small>{{a.start_time||'未设置开始时间'}}</small></td>
               <td><span class="chip" :class="a.status==='ACTIVE'?'plus':'neutral'">{{stateName[a.status]}}</span></td>
               <td data-label="中奖人数">{{a.winner_count}} 人<small v-if="a.pending_quantity" class="pending-text">待分配 {{a.pending_quantity}} 份</small></td><td data-label="已领人数">{{a.claimed_count}}</td>
-              <td data-label="领奖模式">{{a.claim_mode==='STAFF_VERIFY'?'工作人员核销':'员工自领取'}}<small v-if="a.allow_relaxed_proxy">允许宽松代领</small></td>
+              <td data-label="领奖模式">{{a.claim_mode==='STAFF_VERIFY'?'工作人员核销':'员工自领取'}}<small v-if="a.allow_department_proxy && a.claim_mode==='STAFF_VERIFY'">同部门一键代领</small><small v-if="a.allow_relaxed_proxy">允许宽松代领</small></td>
               <td class="row-actions"><button @click="goEvent(a.id)">名单</button><button @click="goEvent(a.id,'stocks')">预留</button><button @click="showQr(a)">活动二维码</button>
                 <button @click="downloadApi('/activities/'+a.id+'/package',a.name+'.giftpkg')">导出</button><button @click="open(a)">编辑</button>
                 <button class="danger" :disabled="a.claimed_count>0" :title="a.claimed_count?'已有领取记录，请改为已结束':''" @click="remove(a)">删除</button></td>
@@ -108,8 +109,12 @@ async function importPack(event) {
         <el-form-item label="活动状态"><el-radio-group v-model="form.status"><el-radio-button v-for="(value,key) in stateName" :key="key" :value="key">{{value}}</el-radio-button></el-radio-group></el-form-item>
         <p class="hint">时间供活动说明使用，实际开放和结束由上方状态控制。</p>
         <el-form-item label="领奖模式"><el-radio-group v-model="form.claim_mode"><el-radio value="STAFF_VERIFY">工作人员核销</el-radio><el-radio value="SELF_CLAIM">员工自领取</el-radio></el-radio-group></el-form-item>
+        <el-form-item v-if="form.claim_mode==='STAFF_VERIFY'" class="department-control">
+          <el-switch v-model="form.allow_department_proxy" active-text="同部门一键代领"/>
+          <p class="hint">核对本场名单中的姓名和工号后，只能勾选同部门的待领奖品，由工作人员统一核销。</p>
+        </el-form-item>
         <el-form-item><el-switch v-model="form.allow_relaxed_proxy" active-text="允许宽松代领"/></el-form-item>
-        <el-alert v-if="form.allow_relaxed_proxy" type="warning" :closable="false" title="开启后，仅凭其他中奖人的姓名和工号即可代领，无需对方授权。请仅在适合的内部活动中使用。"/>
+        <el-alert v-if="form.allow_relaxed_proxy" type="warning" :closable="false" title="宽松代领允许按姓名和工号跨部门代领。仅需同部门一键代领时请关闭此项。"/>
       </el-form>
       <template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" :loading="busy" @click="save">保存</el-button></template>
     </el-dialog>

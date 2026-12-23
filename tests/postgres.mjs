@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import pg from 'pg'
+import { testDepartments } from './department-db.mjs'
 
 const fixture = process.env.AWARD_BASELINE_SQL
 if (!fixture) throw new Error('Set AWARD_BASELINE_SQL to the local schema-only award_cloud V2 migration bundle')
@@ -180,6 +181,7 @@ async function verify() {
   await win(c,winner(a2.name,1,'乙','0002'))
   const lookup=await pub('global-query',person)
   assert.equal(lookup.records.length,2)
+  assert.equal(lookup.canRelaxedProxy,true)
   const eligible=await pub('global-proxy-query-batch',{...receiver,people:[proxy]})
   assert.equal(eligible.people[0].records.length,1)
   const proposed=[...lookup.records,...eligible.people[0].records].map(x=>x.id)
@@ -329,6 +331,7 @@ async function verify() {
   await balance(sample1,1,0)
   await balance(sample2,3,0)
   console.log('PASS pending winners, restricted access, counts, archival, partial stock, duplicate and concurrent allocation, issue and release')
+  await testDepartments({owner,event,win,postItem,balance,get,post,rpc,staffCall,pub,call,race,edit,del})
   const sums=await owner.query(`select i.sku from inventory.items i where i.on_hand<>coalesce(
     (select sum(delta) from inventory.movements m where m.item_id=i.id),0) or i.reserved<>coalesce(
     (select sum(reserved_delta) from inventory.movements m where m.item_id=i.id),0) or i.reserved<>coalesce(

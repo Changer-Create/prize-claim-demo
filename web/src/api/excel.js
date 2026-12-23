@@ -1,7 +1,8 @@
+import { departmentAliases,departmentColumns,departmentLabel } from '../department.js'
 import { kinds,when } from '../domain.js'
 import { download } from './client.js'
 export const inventoryColumns=['物品名称','物品编码','分类','单位','存放位置','期初数量','预警值','可作奖品','备注']
-export const winnerColumns=['姓名','工号','部门','奖品名称','数量']
+export const winnerColumns=[...departmentColumns,'奖品名称','数量']
 export const cardColumns=['姓名','工号','卡号','卡密']
 
 export async function exportBook(name,header,rows) {
@@ -18,6 +19,10 @@ export async function readBook(file,required,limit=1000) {
   const [head,...data]=await readSheet(file,{worker:false})
   const keys=(head || []).map(x=>String(x??'').trim())
   if (!keys.includes('奖品名称') && keys.includes('奖品')) keys[keys.indexOf('奖品')]='奖品名称'
+  // Normalize legacy headers before checking for duplicate columns.
+  if(required.includes('工号') && !required.includes('卡号')){
+    keys.forEach((key,i)=>{ if(departmentAliases.includes(key)) keys[i]=departmentLabel })
+  }
   const missing=required.filter(x=>!keys.includes(x))
   if(missing.length) throw new Error('缺少表头 '+missing.join('、'))
   if(keys.some((k,n)=>k && keys.indexOf(k)!==n)) throw new Error('表头不能重复')

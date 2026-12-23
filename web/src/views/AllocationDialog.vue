@@ -79,7 +79,7 @@ defineExpose({open})
       <details v-if="valid" class="plan" :open="showAll" @toggle="showAll=$event.target.open">
         <summary>查看分配明细（{{selection.length}} 人）</summary>
         <div class="plan-list">
-          <div v-for="line in preview" :key="line.key"><span>{{line.row.employee_name}} · {{line.row.employee_no}}</span>
+          <div v-for="line in preview" :key="line.key"><span>{{line.row.employee_name}} · {{line.row.employee_no}}<small v-if="line.row.department">{{line.row.department}}</small></span>
             <span>{{byId.get(line.itemId)?.name}} × {{line.quantity}}</span></div>
         </div>
       </details>
@@ -109,7 +109,8 @@ defineExpose({open})
 .plan summary {cursor:pointer;color:var(--primary);padding:4px 0}
 .plan-list {max-height:210px;overflow:auto}
 .plan-list div {display:flex;gap:6px;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0}
-.plan-list span:first-child {flex-shrink:0}
+.plan-list span:first-child {min-width:0;overflow-wrap:anywhere}
+.plan-list small {display:block;font-size:12px;margin-top:3px;color:var(--muted)}
 .plan-list span+span {text-align:right}
 @media(max-width:530px){
   .picked-info {display:block}
