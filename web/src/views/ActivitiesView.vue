@@ -22,6 +22,10 @@ async function save(){
     if(form.status==='ENDED' && editing.value && activities.value.find(a=>a.id===editing.value)?.status!=='ENDED') {
       await ElMessageBox.confirm('活动结束后不能继续核销，未领取的预留数量会恢复可用。重新开启时将再次检查库存。','确认结束活动',{type:'warning'})
     }
+    const pending=activities.value.find(a=>a.id===editing.value)?.pending_quantity
+    if(form.status==='ACTIVE' && pending && activities.value.find(a=>a.id===editing.value)?.status!=='ACTIVE'){
+      await ElMessageBox.confirm('还有 '+pending+' 份奖品待分配。开始后员工只能查询和领取已预留的奖品。','仍有待分配奖品',{confirmButtonText:'继续开启',cancelButtonText:'暂不开启',type:'warning'})
+    }
     const {data}=editing.value?await api.put('/activities/'+editing.value,form):await api.post('/activities',form)
     dialog.value=false
     ElMessage.success('活动已保存')
@@ -30,7 +34,7 @@ async function save(){
 }
 async function remove(row){
   try{
-    await ElMessageBox.confirm('将删除“'+row.name+'”和未领奖名单，并释放预留数量。','删除活动',{confirmButtonText:'删除',type:'warning'})
+    await ElMessageBox.confirm('将删除“'+row.name+'”及其中奖名单，包括待分配记录，并释放预留数量。','删除活动',{confirmButtonText:'删除',type:'warning'})
     await api.delete('/activities/'+row.id)
     ElMessage.success('已删除并释放预留')
     await loadActivities()
@@ -59,7 +63,7 @@ async function importPack(event) {
     try{pack=JSON.parse(await file.text())}catch{throw new Error('无法读取活动包，请使用原系统导出的 .giftpkg 文件')}
     if(!pack?.activity?.name || !Array.isArray(pack?.records)) throw new Error('活动包格式不正确')
     const waiting=pack.records.filter(r=>r.status!=='CLAIMED')
-    await ElMessageBox.confirm('活动“'+pack.activity.name+'”共 '+pack.records.length+' 条记录，待领 '+waiting.length+' 条。请先建立对应物品并录入当前实存。导入不会增加库存或再次扣除已发物品，未结束活动将预留待领数量。领取码需重新生成。','导入活动包',{confirmButtonText:'确认导入',type:'warning'})
+    await ElMessageBox.confirm('活动“'+pack.activity.name+'”共 '+pack.records.length+' 条正式记录，待领 '+waiting.length+' 条。'+(pack.pending?.length?'另有 '+pack.pending.length+' 条待分配，不占用库存。':'')+'请先核对实物库存。导入后，未结束活动将预留待领数量，领取码需重新生成。','导入活动包',{confirmButtonText:'确认导入',type:'warning'})
     const {data}=await api.post('/activities/package-import',{package:pack})
     ElMessage.success('活动已导入')
     await loadActivities(data.id)
@@ -83,7 +87,7 @@ async function importPack(event) {
             <tr v-for="a in activities" :key="a.id">
               <td><button class="name-link" @click="goEvent(a.id)">{{a.name}}</button><small>{{a.start_time||'未设置开始时间'}}</small></td>
               <td><span class="chip" :class="a.status==='ACTIVE'?'plus':'neutral'">{{stateName[a.status]}}</span></td>
-              <td data-label="中奖人数">{{a.winner_count}}</td><td data-label="已领人数">{{a.claimed_count}}</td>
+              <td data-label="中奖人数">{{a.winner_count}} 人<small v-if="a.pending_quantity" class="pending-text">待分配 {{a.pending_quantity}} 份</small></td><td data-label="已领人数">{{a.claimed_count}}</td>
               <td data-label="领奖模式">{{a.claim_mode==='STAFF_VERIFY'?'工作人员核销':'员工自领取'}}<small v-if="a.allow_relaxed_proxy">允许宽松代领</small></td>
               <td class="row-actions"><button @click="goEvent(a.id)">名单</button><button @click="goEvent(a.id,'stocks')">预留</button><button @click="showQr(a)">活动二维码</button>
                 <button @click="downloadApi('/activities/'+a.id+'/package',a.name+'.giftpkg')">导出</button><button @click="open(a)">编辑</button>
@@ -93,7 +97,7 @@ async function importPack(event) {
         </table>
       </div>
       <div v-if="!activities.length && !activityBusy" class="no-results"><p>暂无活动。请先在物品库存中建档，再创建活动并添加名单。</p><router-link to="/admin/inventory">前往物品库存</router-link></div>
-      <p class="hint">未开始和进行中的活动按名单预留库存。活动结束后自动释放未领部分，已有领取记录的活动不能删除。</p>
+      <p class="hint">未开始和进行中的活动按正式名单预留库存，待分配的奖品暂不占用库存。活动结束后自动释放未领部分，已有领取记录的活动不能删除。</p>
     </div>
     <el-dialog v-model="dialog" :title="editing?'编辑活动':'创建活动'" width="565px" :close-on-click-modal="false">
       <el-form label-position="top">
