@@ -17,6 +17,9 @@ importers:
       jsqr:
         specifier: 1.4.0
         version: 1.4.0
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       read-excel-file:
         specifier: 9.3.32
         version: 9.3.32
@@ -770,6 +773,9 @@ packages:
   process@0.11.10:
     resolution: {integrity: sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A==}
     engines: {node: '>= 0.6.0'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   quansync@0.2.11:
     resolution: {integrity: sha512-AifT7QEbW9Nri4tAwR5M/uzpBuqfZf+zwaEM/QkzEjj7NBuFD2rBuy0K3dE+8wltbezDV7JMA0WfnCPYRSYbXA==}
@@ -1559,6 +1565,8 @@ snapshots:
       xtend: 4.0.2
 
   process@0.11.10: {}
+
+  qrcode-generator@2.0.4: {}
 
   quansync@0.2.11: {}
 

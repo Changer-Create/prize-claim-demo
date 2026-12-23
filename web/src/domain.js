@@ -1,7 +1,7 @@
 export const kinds = {
   OPENING:'期初入库', PURCHASE:'采购入库', RETURN:'退回入库', OTHER_IN:'其他入库',
   USE:'内部领用', GIFT:'对外赠送', SALE:'销售出库', DAMAGE:'报损出库', OTHER_OUT:'其他出库',
-  COUNT:'库存盘点', RESERVE:'活动预留', RELEASE:'释放预留', CLAIM:'奖品核销', REVERSE:'冲正'
+  COUNT:'库存盘点', RESERVE:'活动预留', RELEASE:'释放预留', SHOP_HOLD:'申领预留', SHOP_RELEASE:'撤销申领', SHOP_ISSUE:'申领出库', CLAIM:'奖品核销', REVERSE:'冲正'
 }
 export const inbound = ['PURCHASE','RETURN','OTHER_IN']
 export const outbound = ['USE','GIFT','SALE','DAMAGE','OTHER_OUT']
@@ -10,7 +10,7 @@ export const stateName = {ACTIVE:'进行中',NOT_STARTED:'未开始',ENDED:'已�
 export const fmt = v => Number(v || 0).toLocaleString('zh-CN')
 export const signed = n => n>0 ? '+' + fmt(n) : fmt(n)
 export const isLow = i => i.active && i.available<=i.threshold
-export const canReverse = m => !m.reversed_by && m.delta !== 0 && !['CLAIM','REVERSE','RESERVE','RELEASE'].includes(m.kind)
+export const canReverse = m => !m.reversed_by && m.delta !== 0 && !['CLAIM','REVERSE','RESERVE','RELEASE','SHOP_HOLD','SHOP_RELEASE','SHOP_ISSUE'].includes(m.kind)
 export const tone = m => m.delta>0 ? 'plus' : m.delta<0 ? 'minus' : 'hold'
 export const deltaText = m => m.delta===0 && m.reserved_delta ? '预留 ' + signed(m.reserved_delta) : signed(m.delta)
 export function when(value) {

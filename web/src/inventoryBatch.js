@@ -80,7 +80,7 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
         if(row.unit&&row.unit!==item.unit&&!row.unitConfirmed)errors.push('原文单位与库存单位不同，请核实数量')
         if(valid(quantity,1)){
           after=projectBalance(item,mode,quantity)
-          if(after.available<0)errors.push('可用库存不足，不能动用活动预留')
+          if(after.available<0)errors.push('可用库存不足，不能动用预留库存')
           if(after.onHand>1000000000)errors.push('入库后实存超过 10 亿')
         }
       }

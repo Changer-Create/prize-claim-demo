@@ -14,7 +14,7 @@ const total=k=>enabled.value.reduce((n,i)=>n+i[k],0)
 const stats=computed(()=>[
   ['物品种类',enabled.value.length,''],
   ['实物库存',total('on_hand'),''],
-  ['活动预留',total('reserved'),'reserved'],
+  ['库存预留',total('reserved'),'reserved'],
   ['低库存',low.value.length,'low']
 ])
 function show(mode){

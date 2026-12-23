@@ -11,6 +11,7 @@ const routes = [
     meta: { auth: true, admin: true }, children: [
       { path: 'dashboard', component: () => import('./views/DashboardView.vue'), meta:{title:'库存概览'} },
       { path: 'inventory', component: () => import('./views/InventoryView.vue'), meta:{title:'物品库存'} },
+      { path: 'showcase', component: () => import('./views/ShowcaseView.vue'), meta:{title:'文创橱窗'} },
       { path: 'ledger', component: () => import('./views/LedgerView.vue'), meta:{title:'出入库流水'} },
       { path: 'activities', component: () => import('./views/ActivitiesView.vue'), meta:{title:'活动管理'} },
       { path: 'winners', component: winners, props: {mode:'winners'}, meta:{title:'中奖名单',event:true} },
@@ -21,6 +22,7 @@ const routes = [
       { path: 'records', redirect:'/admin/winners' }
     ]
   },
+  { path: '/shop/:token?', component: () => import('./views/ShopView.vue'),meta:{title:'文创橱窗'} },
   { path: '/activity/:token',component:employee,meta:{title:'活动领奖'} },
   { path: '/global-claim',component:employee,meta:{title:'跨活动领奖'} },
   { path: '/cards/:token?',component:() => import('./views/PublicCardsView.vue'),meta:{title:'京东卡领取'} },

@@ -1,0 +1,48 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { cardsFor, categoriesFor, matchesShop, newReceipt, receiptPattern, receipts, buttonLabel, mayApply, sizeOf } from '../web/src/shop.js'
+import { kinds,canReverse } from '../web/src/domain.js'
+const shirt=(size,available,enabled=true)=>({id:size,name:'品牌圆领短袖文化衫（女款-蓝色）（'+size+'）',enabled,available,unit:'件',category:'文化衫',image_key:'blue'})
+const items=[shirt('2XL',3),shirt('L',0),shirt('M',2,false),shirt('XL',1),{id:5,name:'徽章',category:'联名周边',enabled:true,available:10,unit:'枚'}]
+
+test('分类、搜索和可申领筛选组合，尺码精确匹配',()=>{
+  assert.deepEqual(categoriesFor(items),['文化衫','联名周边'])
+  assert.equal(cardsFor(items,{category:'联名周边',keyword:'蓝色'}).length,0)
+  assert.equal(cardsFor(items,{keyword:'L',onlyAvailable:true}).length,0)
+  for(const keyword of ['女款 蓝色 xl','蓝色 女 ＸＬ','蓝色女款XL','女蓝XL','女款蓝色XL码']){
+    const result=cardsFor(items,{category:'文化衫',keyword,onlyAvailable:true})
+    assert.equal(result[0].variants.length,1)
+    assert.equal(result[0].variants[0].id,'XL',keyword)
+  }
+  assert.equal(cardsFor(items,{keyword:'XXL'})[0].variants[0].id,'2XL')
+  assert.equal(matchesShop({name:'LIBY手提袋'},'L'),false)
+  assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'C-001'),false)
+  assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'c-001',true),true)
+})
+test('型号按名称、单位、分类、照片分组，库存和状态不混算',()=>{
+  const cards=cardsFor(items)
+  assert.equal(cards.length,2)
+  assert.deepEqual(cards[0].variants.map(sizeOf),['M','L','XL','2XL'])
+  assert.equal(cards[0].available,4)
+  assert.equal(cardsFor(items,{onlyAvailable:true})[0].variants.length,2)
+  assert.equal(cardsFor(items,{keyword:'M'})[0].available,2)
+  assert.equal(buttonLabel(cardsFor(items,{keyword:'M'})[0]),'暂不开放')
+  assert.equal(buttonLabel(cardsFor(items,{keyword:'L'})[0]),'已领完')
+  assert.equal(mayApply(cards[0]),true)
+  for(const extra of [{image_key:'other'},{category:'基础款'},{unit:'箱'}]){
+    assert.equal(cardsFor([...items,{...shirt('3XL',3),...extra}]).length,3)
+  }
+})
+test('本机只保留唯一、格式合法的随机申领凭证，限制 100 条',()=>{
+  const id=newReceipt()
+  assert.ok(receiptPattern.test(id))
+  assert.deepEqual(receipts(JSON.stringify(['员工姓名',null,1,id,id])),[id])
+  assert.deepEqual(receipts('{xx'),[])
+  assert.equal(receipts(JSON.stringify(Array.from({length:103},newReceipt))).length,100)
+})
+test('申领流水由审批动作产生，不能以普通冲正重复增加库存',()=>{
+  for(const kind of ['SHOP_HOLD','SHOP_RELEASE','SHOP_ISSUE']){
+    assert.ok(kinds[kind])
+    assert.equal(canReverse({kind,delta:-2}),false)
+  }
+})

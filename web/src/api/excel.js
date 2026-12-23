@@ -41,11 +41,11 @@ export function stockRows(rows) {
   })
 }
 export function exportInventory(rows) {
-  return exportBook('物品库存',['物品名称','物品编码','分类','单位','存放位置','实存','预留','可用','预警值','可作奖品','状态','备注'],
-    rows.map(i=>[i.name,i.sku,i.category,i.unit,i.location,i.on_hand,i.reserved,i.available,i.threshold,i.for_prize?'是':'否',i.active?'在用':'停用',i.note]))
+  return exportBook('物品库存',['物品名称','物品编码','分类','单位','存放位置','实存','预留合计','活动预留','申领预留','可用','预警值','可作奖品','状态','备注'],
+    rows.map(i=>[i.name,i.sku,i.category,i.unit,i.location,i.on_hand,i.reserved,i.reserved-(i.shop_reserved||0),i.shop_reserved||0,i.available,i.threshold,i.for_prize?'是':'否',i.active?'在用':'停用',i.note]))
 }
 export function exportLedger(rows) {
-  return exportBook('出入库流水',['流水号','时间','物品名称','物品编码','类型','实存变化','预留变化','实存结余','预留结余','可用结余','单位','来源或去向','活动','中奖记录编号','操作人','备注','冲正原单','已被冲正'],
+  return exportBook('出入库流水',['流水号','时间','物品名称','物品编码','类型','实存变化','预留变化','实存结余','预留结余','可用结余','单位','来源或去向','活动','中奖记录编号','申领单号','操作人','备注','冲正原单','已被冲正'],
     rows.map(m=>[String(m.id),when(m.created_at),m.item_name,m.sku,kinds[m.kind],m.delta,m.reserved_delta,m.balance,m.held,m.balance-m.held,
-      m.unit,m.party,m.activity_name||'',m.record_id||'',m.actor,m.note,m.reverses||'',m.reversed_by||'']))
+      m.unit,m.party,m.activity_name||'',m.record_id||'',m.shop_request_id||'',m.actor,m.note,m.reverses||'',m.reversed_by||'']))
 }

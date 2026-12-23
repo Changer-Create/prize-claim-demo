@@ -1,0 +1,274 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { Check, Close, Document, Picture, Refresh, Search } from '@element-plus/icons-vue'
+import { api, errorMessage } from '../api/client.js'
+import { useShopImages } from '../api/shopImages.js'
+import { fmt, when } from '../domain.js'
+import { buttonLabel, newReceipt, cardsFor, categoriesFor, mayApply, receiptKey, receipts, shopStates, sizeOf } from '../shop.js'
+
+const token=String(useRoute().params.token||'')
+const items=ref([]), keyword=ref(''), category=ref(''), onlyAvailable=ref(false)
+const categories=computed(()=>categoriesFor(items.value))
+const cards=computed(()=>cardsFor(items.value,{category:category.value,keyword:keyword.value,onlyAvailable:onlyAvailable.value}))
+const denied=ref(false), loading=ref(false), problem=ref(''), ready=ref(false)
+const preview=ref(null), selecting=ref(null), applied=ref(null), chosen=ref(null)
+const form=reactive({applicant:'',department:'',reason:'',quantity:1})
+const submitting=ref(false), formError=ref(''), recordOpen=ref(false), recordBusy=ref(false)
+const records=ref([]), recordError=ref(''), savedLocally=ref(true)
+const {images,failed:photoError,fetchImages,clear}=useShopImages(token,deny)
+let lastLoad=0, receipt='', previousPayload='', sessionReceipts=[], disposed=false
+function deny(){
+  clear()
+  denied.value=true
+  items.value=[]
+  records.value=[]
+  preview.value=null
+  selecting.value=null
+  applied.value=null
+  recordOpen.value=false
+  problem.value='请向管理员索取最新的分享链接或二维码。'
+}
+function shop(path,body={}){
+  return api.post('/public/shop/'+path,{...body,token}).then(r=>r.data)
+}
+async function load(){
+  if(loading.value || disposed || denied.value)return
+  if(!/^[a-f0-9]{48}$/.test(token)){deny();return}
+  loading.value=true
+  problem.value=''
+  try{
+    const data=await shop('catalog')
+    if(disposed || denied.value)return
+    items.value=data
+    ready.value=true
+    lastLoad=Date.now()
+    if(!categories.value.includes(category.value))category.value=''
+    if(preview.value)preview.value=cards.value.find(c=>c.key===preview.value.key)||null
+    if(selecting.value){
+      const variants=selecting.value.variants.map(v=>data.find(i=>i.id===v.id&&i.name===v.name)).filter(Boolean)
+      selecting.value=variants.length?{...selecting.value,variants}:null
+    }
+    fetchImages(data)
+  } catch(e){
+    if(e.response?.status===403)deny()
+    else problem.value=ready.value?'库存暂未刷新，请检查网络后重试。':errorMessage(e)
+  } finally {loading.value=false}
+}
+function restore(event){
+  if(event.persisted && !submitting.value)load()
+}
+function refreshOnReturn(){
+  if(document.visibilityState==='visible' && Date.now()-lastLoad>45000 && !submitting.value)load()
+}
+onMounted(()=>{ load();window.addEventListener('pageshow',restore);document.addEventListener('visibilitychange',refreshOnReturn) })
+onBeforeUnmount(()=>{disposed=true;window.removeEventListener('pageshow',restore);document.removeEventListener('visibilitychange',refreshOnReturn)})
+function resetFilter(){
+  keyword.value='';category.value='';onlyAvailable.value=false
+}
+watch([keyword,category,onlyAvailable],()=>{if(window.scrollY>10)window.scrollTo(0,0)})
+const variant=computed(()=>selecting.value?.variants.find(i=>i.id===chosen.value))
+function start(card){
+  if(!mayApply(card) || loading.value)return
+  preview.value=null
+  chooseDefault(card)
+  selecting.value=card
+  Object.assign(form,{applicant:'',department:'',reason:'',quantity:1})
+  formError.value=''
+  previousPayload=''
+  receipt=''
+}
+function chooseDefault(card){
+  const eligible=card.variants.filter(mayApply)
+  chosen.value=eligible.length===1?eligible[0].id:null
+}
+function selectVariant(item){
+  chosen.value=item.id;form.quantity=1;formError.value=''
+}
+function savedReceipts(){
+  try { return receipts(JSON.stringify([...sessionReceipts,...receipts(localStorage.getItem(receiptKey))])) }
+  catch { return sessionReceipts }
+}
+function remember(key){
+  sessionReceipts=[...new Set([key,...savedReceipts()])].slice(0,100)
+  try {localStorage.setItem(receiptKey,JSON.stringify(sessionReceipts)); savedLocally.value=true}
+  catch {savedLocally.value=false}
+}
+async function submit(){
+  if(submitting.value)return
+  const item=variant.value
+  formError.value=''
+  if(!item){formError.value='请选择要申领的尺码';return}
+  const payload={itemId:item.id,itemName:item.name,applicant:form.applicant.trim(),department:form.department.trim(),
+    reason:form.reason.trim(),quantity:form.quantity}
+  if(!payload.applicant||!payload.department||!payload.reason){formError.value='请填写姓名、部门和申领原因';return}
+  if(!mayApply(item)||!Number.isSafeInteger(payload.quantity)||payload.quantity<1||payload.quantity>Math.min(item.available,100000000)){
+    formError.value='请核对可申领数量';return
+  }
+  submitting.value=true
+  try {
+    const fingerprint=JSON.stringify(payload)
+    if(!receipt||fingerprint!==previousPayload){
+      receipt=newReceipt()
+      previousPayload=fingerprint
+    }
+    const result=await shop('apply',{...payload,receipt})
+    remember(receipt)
+    selecting.value=null
+    applied.value=result
+    Object.assign(form,{applicant:'',department:'',reason:'',quantity:1})
+    previousPayload=''
+    load()
+  } catch(e) {
+    if(e.response?.status===403)deny()
+    else if(!e.response){
+      if(receipt)remember(receipt)
+      formError.value='未收到提交结果，可在「我的申领」核对。保持内容不变重试不会重复提交。'
+    } else {formError.value=errorMessage(e);if(e.response.status===409)load()}
+  } finally {submitting.value=false}
+}
+async function showRecords(){
+  if(recordBusy.value)return
+  applied.value=null
+  recordOpen.value=true
+  recordError.value=''
+  recordBusy.value=true
+  records.value=[]
+  try{
+    const data=await shop('requests',{receipts:savedReceipts()})
+    if(!denied.value)records.value=data
+  } catch(e){
+    if(e.response?.status===403)deny()
+    else recordError.value=errorMessage(e)
+  } finally {recordBusy.value=false}
+}
+</script>
+<template>
+  <div class="shop">
+    <header class="shop-header">
+      <div class="shop-width">
+        <div class="signature">
+          <div class="logo"><svg aria-hidden="true" viewBox="0 0 66 51" fill="currentColor"><path d="M14 4 29 1 18 36 41 31 37 44 0 51Z M48 17 61 14 52 46 39 48Z"/><ellipse cx="58" cy="6.8" rx="7.3" ry="6.6"/></svg><span class="sr">Li</span>物铺</div>
+          <h1>文创橱窗</h1>
+          <img src="/stickers/stock.webp" alt="立小麒"/>
+        </div>
+        <template v-if="!denied">
+          <label class="shop-search">
+            <Search/><input v-model="keyword" placeholder="搜索物品、颜色或尺码" aria-label="搜索物品、颜色或尺码" type="search" maxlength="80"/>
+            <button v-if="keyword" aria-label="清空搜索" @click="keyword=''"><Close/></button>
+          </label>
+          <div class="shop-tools">
+            <button class="mine" @click="showRecords"><Document/><span>我的申领</span></button>
+            <button :disabled="loading" aria-label="刷新库存" title="刷新库存" @click="load"><Refresh :class="{spin:loading}"/></button>
+          </div>
+        </template>
+      </div>
+    </header>
+    <main class="shop-width">
+      <nav v-if="!denied" aria-label="筛选货品" class="shop-filters">
+        <div class="category-tabs">
+          <button v-for="cat in ['',...categories]" :key="cat" :aria-pressed="category===cat" @click="category=cat">{{cat||'全部'}}</button>
+        </div>
+        <button class="available-toggle" role="switch" :aria-checked="onlyAvailable" @click="onlyAvailable=!onlyAvailable">
+          <span aria-hidden="true"></span>仅看可申领
+        </button>
+      </nav>
+      <section v-if="denied" class="shop-empty">
+        <img src="/stickers/hello.webp" alt=""/><h2>橱窗链接无效或已更新</h2><p>{{problem}}</p>
+      </section>
+      <template v-else>
+        <div v-if="problem || photoError" role="alert" class="shop-problem">{{problem||'部分图片未加载'}} <button @click="load">重新加载</button></div>
+        <div v-if="!ready && loading" class="product-grid" aria-label="正在加载货品" aria-busy="true">
+          <div v-for="n in 12" :key="n" class="product skeleton"><div class="product-photo"></div><span></span></div>
+        </div>
+        <div v-else-if="cards.length" class="product-grid">
+          <article v-for="card in cards" :key="card.key" class="product">
+            <button type="button" class="product-photo" :aria-label="'查看'+card.title" @click="preview=card">
+              <img v-if="images[card.image_key]" :src="images[card.image_key]" :alt="card.title" loading="lazy" decoding="async"/>
+              <span v-else-if="!card.image_key||photoError" class="no-photo"><Picture/>{{card.image_key?'图片加载失败':'暂无图片'}}</span>
+              <span v-else class="waiting"></span>
+            </button>
+            <h2 :title="card.title" @click="preview=card"><button @click.stop="preview=card">{{card.title}}</button></h2>
+            <div class="product-foot">
+              <span>库存 <strong>{{fmt(card.available)}}</strong> {{card.unit}}</span>
+              <button class="apply" :disabled="!mayApply(card)||loading" @click="start(card)">{{buttonLabel(card)}}</button>
+            </div>
+          </article>
+        </div>
+        <section v-else-if="ready" class="shop-empty">
+          <img src="/stickers/hello.webp" alt=""/>
+          <h2>{{items.length?'没有匹配的货品':'暂无上架货品'}}</h2>
+          <button v-if="items.length" class="apply" @click="resetFilter">清除筛选</button>
+        </section>
+      </template>
+    </main>
+
+    <el-dialog :model-value="!!preview" width="530px" title="货品图片" align-center @close="preview=null">
+      <template v-if="preview">
+        <div class="zoom-image">
+          <img v-if="images[preview.image_key]" :src="images[preview.image_key]" :alt="preview.title"/>
+          <span v-else>{{preview.image_key?'图片暂未加载':'暂无图片'}}</span>
+        </div>
+        <h3 class="zoom-name">{{preview.title}}</h3>
+        <div v-if="preview.variants.length>1" class="sizes zoom-sizes">
+          <span v-for="i in preview.variants" :key="i.id">{{sizeOf(i)}} · {{i.available}}{{i.unit}}{{i.enabled?'':' 暂不开放'}}</span>
+        </div>
+        <div class="product-foot"><span>库存 <strong>{{fmt(preview.available)}}</strong> {{preview.unit}}</span>
+          <button class="apply" :disabled="!mayApply(preview)||loading" @click="start(preview)">{{buttonLabel(preview)}}</button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <el-dialog :model-value="!!selecting" title="填写申领单" width="458px" align-center
+      :show-close="!submitting" :close-on-click-modal="false" :close-on-press-escape="!submitting" @close="selecting=null">
+      <form v-if="selecting" class="request-form" @submit.prevent="submit">
+        <div class="selection">
+          <img v-if="images[selecting.image_key]" :src="images[selecting.image_key]" alt=""/>
+          <div><b>{{selecting.title}}</b><p v-if="variant">可申领 {{fmt(variant.available)}} {{variant.unit}}</p></div>
+        </div>
+        <fieldset v-if="selecting.variants.length>1" :disabled="submitting">
+          <legend>尺码</legend>
+          <div class="sizes">
+            <button v-for="i in selecting.variants" :key="i.id" type="button" :disabled="!mayApply(i)" :aria-pressed="i.id===chosen"
+              @click="selectVariant(i)">{{sizeOf(i)}} <small>{{mayApply(i)?i.available+i.unit:buttonLabel(i)}}</small></button>
+          </div>
+        </fieldset>
+        <div class="person-fields">
+          <label>姓名<el-input v-model="form.applicant" :disabled="submitting" maxlength="40" placeholder="请输入姓名" autocomplete="off"/></label>
+          <label>部门<el-input v-model="form.department" :disabled="submitting" maxlength="60" placeholder="请输入部门" autocomplete="off"/></label>
+        </div>
+        <label class="amount">申领数量
+          <el-input-number v-model="form.quantity" :disabled="!mayApply(variant)||submitting" :min="1" :max="Math.max(1,Math.min(variant?.available||1,100000000))" step-strictly inputmode="numeric"/>
+        </label>
+        <label>申领原因<el-input v-model="form.reason" type="textarea" :disabled="submitting" :rows="2" maxlength="200" show-word-limit placeholder="请简要说明用途"/></label>
+        <p class="form-hint">管理员审批通过后预留库存，发放时确认出库。</p>
+        <p v-if="formError" role="alert" class="form-error">{{formError}}</p>
+        <button class="apply submit" type="submit" :disabled="submitting||loading">{{submitting?'提交中…':'提交申领'}}</button>
+      </form>
+    </el-dialog>
+
+    <el-dialog :model-value="!!applied" title="申领结果" width="390px" align-center @close="applied=null">
+      <div v-if="applied" class="shop-success">
+        <Check/><h2>申领单已提交</h2>
+        <p>{{applied.item_name}} × {{applied.quantity}}</p>
+        <p>单号 #{{applied.id}} · {{shopStates[applied.status]}}</p>
+        <p v-if="!savedLocally" class="form-error">当前浏览器无法保存记录，请记下单号。</p>
+        <div><button class="apply secondary" @click="showRecords">我的申领</button><button class="apply" @click="applied=null">继续浏览</button></div>
+      </div>
+    </el-dialog>
+
+    <el-dialog v-model="recordOpen" title="我的申领" width="460px" align-center>
+      <div class="my-requests">
+        <p>仅显示此浏览器提交的最近 100 份申领单。</p>
+        <p v-if="recordBusy">正在查询…</p>
+        <p v-else-if="recordError" class="form-error">{{recordError}} <button @click="showRecords">重试</button></p>
+        <p v-else-if="!records.length" class="nothing">暂无申领记录</p>
+        <section v-for="r in records" :key="r.id">
+          <div><span>#{{r.id}} · {{when(r.created_at).slice(0,16)}}</span><b :class="r.status">{{shopStates[r.status]}}</b></div>
+          <strong>{{r.item_name}} × {{r.quantity}} {{r.unit}}</strong>
+        </section>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+<style scoped src="../styles/shop.css"></style>

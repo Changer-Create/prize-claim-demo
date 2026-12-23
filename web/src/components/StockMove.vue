@@ -24,7 +24,7 @@ async function submit(){
   if(busy.value) return
   if(!current.value) return ElMessage.warning('请选择物品')
   if(!Number.isSafeInteger(fields.quantity) || fields.quantity<0 || fields.quantity>1000000000) return ElMessage.warning('请填写有效的整数数量')
-  if(after.value.available<0) return ElMessage.warning('可用库存不足，不能动用活动预留')
+  if(after.value.available<0) return ElMessage.warning('可用库存不足，不能动用预留库存')
   if(!fields.note.trim()) return ElMessage.warning('请补充盘点说明')
   const body={...fields,revision:current.value.revision}
   const payload=JSON.stringify(body)
@@ -49,13 +49,13 @@ defineExpose({open})
           <el-option v-for="i in items.filter(v=>v.active)" :key="i.id" :label="i.name+' · '+i.sku" :value="i.id"/>
         </el-select>
       </el-form-item>
-      <div v-if="current" class="balance-bar"><span>实存 <b>{{current.on_hand}}</b></span><span>活动预留 <b>{{current.reserved}}</b></span><span>可用 <b>{{current.available}} {{current.unit}}</b></span></div>
+      <div v-if="current" class="balance-bar"><span>实存 <b>{{current.on_hand}}</b></span><span>预留合计 <b>{{current.reserved}}</b></span><span>可用 <b>{{current.available}} {{current.unit}}</b></span></div>
         <el-form-item label="实盘总数（包括预留）" required>
           <el-input-number v-model="fields.quantity" inputmode="numeric" controls-position="right"/>
         </el-form-item>
       <el-form-item label="盘点说明" required><el-input v-model="fields.note" type="textarea" :rows="2" maxlength="500" show-word-limit placeholder="补充事由或关联单号"/></el-form-item>
       <div v-if="after" class="forecast" :class="{negative:after.available<0}">
-        {{after.available<0?'库存不足，不能动用活动预留':'盘点后实存 '+after.onHand+'，可用 '+after.available+' '+current.unit}}
+        {{after.available<0?'库存不足，不能动用预留库存':'盘点后实存 '+after.onHand+'，可用 '+after.available+' '+current.unit}}
       </div>
     </el-form>
     <template #footer><el-button :disabled="busy" @click="visible=false">取消</el-button><el-button type="primary" :disabled="!current || after?.available<0" :loading="busy" @click="submit">核对盘点</el-button></template>

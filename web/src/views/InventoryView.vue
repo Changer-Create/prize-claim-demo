@@ -1,8 +1,9 @@
 <script setup>
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
-import { Download, Plus, Search, Upload, BottomLeft, TopRight, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
+import { Download, Picture, Plus, Search, Upload, BottomLeft, TopRight, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { api,report } from '../api/client.js'
+import { useShopImages } from '../api/shopImages.js'
 import { useStock } from '../api/useStock.js'
 import { fmt,isLow,filterItems,when,stateName } from '../domain.js'
 import { exportBook,exportInventory,readBook,stockRows,inventoryColumns } from '../api/excel.js'
@@ -15,6 +16,9 @@ const categories=computed(()=>[...new Set(all.value.map(i=>i.category).filter(Bo
 const filtered=computed(()=>filterItems(all.value,filter))
 const page=ref(1),pageSize=20
 const rows=computed(()=>filtered.value.slice((page.value-1)*pageSize,page.value*pageSize))
+const {images,fetchImages}=useShopImages()
+watch(rows,v=>fetchImages(v))
+function editListing(item){router.push({path:'/admin/showcase',query:{item:item.id}})}
 const selection=ref([])
 const selected=computed(()=>enabled.value.filter(i=>selection.value.includes(i.id)))
 const onPage=computed(()=>rows.value.filter(i=>i.active).map(i=>i.id))
@@ -140,6 +144,9 @@ function template() {
             <tr v-for="i in rows" :key="i.id">
               <td><div class="stock-pick">
                 <el-checkbox v-if="i.active" :model-value="selection.includes(i.id)" :aria-label="'选择'+i.name" @change="toggleOne(i.id,$event)"/>
+                <button class="stock-photo" :aria-label="'图片与橱窗设置 '+i.name" title="图片与橱窗设置" @click="editListing(i)">
+                  <img v-if="images[i.image_key]" :src="images[i.image_key]" alt=""><Picture v-else/>
+                </button>
                 <div><button class="name-link" @click="view(i.id)">{{i.name}}</button><small>{{i.sku}}</small></div>
               </div></td>
               <td>{{i.category||'未分类'}}<small>{{i.location||'未设位置'}}</small></td>
@@ -175,7 +182,7 @@ function template() {
           <el-form-item label="计量单位" required><el-input v-model="form.unit" aria-required="true" maxlength="12" placeholder="件、套、个…"/></el-form-item>
           <el-form-item label="低库存预警值" required><el-input-number v-model="form.threshold" aria-required="true" inputmode="numeric" controls-position="right"/></el-form-item>
           <el-form-item label="使用状态"><el-switch v-model="form.active" :disabled="form.on_hand>0" active-text="在用" inactive-text="停用"/></el-form-item>
-          <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>0" active-text="允许预留"/></el-form-item>
+          <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>(form.shop_reserved||0)" active-text="允许预留"/></el-form-item>
           <el-button class="edit-more" link type="primary" :aria-expanded="editMore" @click="editMore=!editMore">
             {{editMore?'收起':'更多'}}<el-icon><component :is="editMore?ArrowUp:ArrowDown"/></el-icon>
           </el-button>
@@ -203,13 +210,18 @@ function template() {
         <p v-if="detail.item.note">{{detail.item.note}}</p>
         <div class="balance-bar"><span>实存 {{detail.item.on_hand}}</span><span>预留 {{detail.item.reserved}}</span><span>可用 {{detail.item.available}} {{detail.item.unit}}</span></div>
         <el-button type="primary" @click="router.push('/admin/ledger?item='+detail.item.id)">查看全部流水</el-button>
+        <el-button @click="editListing(detail.item)">图片与橱窗设置</el-button>
         <h3>预留去向</h3>
         <div v-for="a in detail.holds" :key="a.id" class="detail-row"><span>{{a.name}} · {{stateName[a.status]}}</span><b>{{a.quantity}} {{detail.item.unit}}</b></div>
-        <p v-if="!detail.holds.length">暂无活动预留</p>
+        <div v-for="r in detail.shopHolds" :key="'shop-'+r.id" class="detail-row">
+          <span>申领 #{{r.id}} · {{r.department}} · {{r.applicant}}</span><b>{{r.quantity}} {{detail.item.unit}}</b>
+        </div>
+        <p v-if="!detail.holds.length&&!detail.shopHolds?.length">暂无预留</p>
         <h3>档案变更</h3>
         <details v-for="c in detail.changes" :key="c.id">
           <summary>{{when(c.created_at)}} · {{c.actor}} {{c.changes.before?'修改':'创建'}}</summary>
-          <template v-for="[key,label] in Object.entries({name:'名称',category:'分类',unit:'单位',location:'位置',threshold:'预警值',for_prize:'可作奖品',note:'备注',active:'在用'})" :key="key">
+          <p v-if="(c.changes.before?.image_key||null)!==(c.changes.after.image_key||null)">{{c.changes.after.image_key?'更新货品图片':'移除货品图片'}}</p>
+          <template v-for="[key,label] in Object.entries({name:'名称',category:'分类',unit:'单位',location:'位置',threshold:'预警值',for_prize:'可作奖品',note:'备注',active:'在用',shop_category:'橱窗分类',shop_enabled:'允许申领',shop_listed:'上架展示'})" :key="key">
             <p v-if="c.changes.before?.[key]!==c.changes.after[key]">{{label}}　{{c.changes.before?.[key]??'—'}} → {{c.changes.after[key]}}</p>
           </template>
         </details>
@@ -236,6 +248,8 @@ function template() {
 .stock-selection {flex-wrap:wrap;margin:0 0 13px;gap:7px 14px;font-size:14px;color:var(--muted)}
 .stock-selection .el-checkbox,.stock-pick .el-checkbox {margin:0}
 .stock-batch-actions {margin-left:auto;gap:9px}
+.stock-photo {flex:none;display:grid;place-items:center;width:40px;height:40px;background:#f1f6ff;border-radius:7px;overflow:hidden;color:#84a0c3}
+.stock-photo img {width:40px;height:40px;object-fit:contain}
 .stock-pick>div {min-width:0;overflow-wrap:anywhere}
 .stock-pick .name-link {text-align:left}
 @media(max-width:620px){
