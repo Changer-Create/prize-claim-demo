@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardsFor, categoriesFor, matchesShop, newReceipt, receiptPattern, receipts, buttonLabel, mayApply, sizeOf } from '../web/src/shop.js'
+import { cardsFor, categoriesFor, previewCatalog, matchesShop, newReceipt, receiptPattern, receipts, buttonLabel, mayApply, sizeOf } from '../web/src/shop.js'
 import { kinds,canReverse } from '../web/src/domain.js'
 const shirt=(size,available,enabled=true)=>({id:size,name:'品牌圆领短袖文化衫（女款-蓝色）（'+size+'）',enabled,available,unit:'件',category:'文化衫',image_key:'blue'})
 const items=[shirt('2XL',3),shirt('L',0),shirt('M',2,false),shirt('XL',1),{id:5,name:'徽章',category:'联名周边',enabled:true,available:10,unit:'枚'}]
@@ -45,4 +45,23 @@ test('申领流水由审批动作产生，不能以普通冲正重复增加库�
     assert.ok(kinds[kind])
     assert.equal(canReverse({kind,delta:-2}),false)
   }
+})
+
+test('后台预览只展示在用且已上架的库存，顺序、可用量和分类与员工目录一致',()=>{
+  const row=Object.freeze({active:true,shop_listed:true,shop_enabled:true,category:'后台分类',
+    shop_category:'文化衫',shop_order:8,name:'立小麒文化衫（L）',unit:'件',image_key:'blue',
+    available:2,on_hand:12,reserved:10,sku:'内部编号',note:'内部备注'})
+  const src=Object.freeze([
+    {...row,id:10,shop_enabled:false,shop_order:1}, {...row,id:8,available:0,shop_order:0},
+    {...row,id:5,shop_listed:false}, {...row,id:6,active:false}, {...row,id:4},
+    {...row,id:2,name:'立小麒文化衫（M）'}, {...row,id:9,shop_order:2}
+  ])
+  const result=previewCatalog(src)
+  assert.deepEqual(result.map(i=>i.id),[9,2,4,8,10])
+  assert.deepEqual(result[0],{id:9,name:row.name,category:'文化衫',enabled:true,
+    available:2,unit:'件',image_key:'blue'})
+  assert.deepEqual(categoriesFor(result),['文化衫'])
+  assert.deepEqual(cardsFor(result,{onlyAvailable:true})[0].variants.map(i=>i.id),[2,9,4])
+  assert.equal(cardsFor(result)[0].available,6)
+  assert.deepEqual(previewCatalog([]),[])
 })

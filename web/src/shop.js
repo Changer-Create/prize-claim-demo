@@ -51,6 +51,15 @@ export function matchesShop(item,keyword) {
   })
 }
 
+// Mirror the public catalog projection and ordering without reading the share token.
+export function previewCatalog(items) {
+  return items.filter(i=>i.active&&i.shop_listed)
+    .sort((a,b)=>Number(b.shop_enabled&&b.available>0)-Number(a.shop_enabled&&a.available>0)
+      || a.shop_order-b.shop_order || a.id-b.id)
+    .map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.shop_category,
+      image_key:i.image_key,available:i.available,enabled:i.shop_enabled}))
+}
+
 export function categoriesFor(items) {
   const categories=[...new Set(items.map(i=>i.category).filter(Boolean))]
   return [...new Set([...shopCategories.filter(c=>categories.includes(c)),...categories])]

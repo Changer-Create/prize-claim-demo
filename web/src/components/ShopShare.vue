@@ -4,6 +4,7 @@ import { CopyDocument, Download, Link, View } from '@element-plus/icons-vue'
 import { api, report } from '../api/client.js'
 import { shopQR } from '../shopQR.js'
 
+const emit=defineEmits(['preview'])
 const open=ref(false), token=ref(''), busy=ref(false), field=ref()
 const url=computed(()=>token.value?new URL(import.meta.env.BASE_URL+'#/shop/'+token.value,location.origin).href:'')
 const qr=computed(()=>url.value?shopQR(url.value):'')
@@ -48,7 +49,7 @@ async function reset(){
       <div class="share-actions">
         <el-button type="primary" :icon="CopyDocument" :disabled="busy" @click="copy">复制链接</el-button>
         <a :href="qr" download="文创橱窗-内部申领二维码.png"><Download/>下载二维码</a>
-        <a :href="url" target="_blank" rel="noopener noreferrer"><View/>预览</a>
+        <button class="open-preview" :disabled="busy" @click="open=false;emit('preview')"><View/>橱窗预览</button>
       </div>
       <button :disabled="busy" class="reset" @click="reset">重置分享链接</button>
     </div>
@@ -59,8 +60,8 @@ async function reset(){
 .shop-share img {display:block;width:min(248px,88%);margin:0 auto 12px}
 .shop-share p {font-size:13px;color:var(--muted)}
 .shop-share input {border:1px solid var(--line);background:#f6f9ff;border-radius:9px;width:100%;padding:10px;margin:14px 0;color:#314664}
-.share-actions,.share-actions a {display:flex;align-items:center;justify-content:center;gap:6px;color:var(--primary)}
+.share-actions,.share-actions a,.open-preview {display:flex;align-items:center;justify-content:center;gap:6px;color:var(--primary)}
 .share-actions {gap:16px;flex-wrap:wrap}
-.share-actions a svg {width:17px}
+.share-actions a svg,.open-preview svg {width:17px}
 .reset {margin-top:22px;font-size:13px;color:var(--error)}
 </style>

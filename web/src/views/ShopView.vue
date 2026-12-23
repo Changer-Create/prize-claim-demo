@@ -5,9 +5,13 @@ import { Check, Close, Document, Picture, Refresh, Search } from '@element-plus/
 import { api, errorMessage } from '../api/client.js'
 import { useShopImages } from '../api/shopImages.js'
 import { fmt, when } from '../domain.js'
-import { buttonLabel, newReceipt, cardsFor, categoriesFor, mayApply, receiptKey, receipts, shopStates, sizeOf } from '../shop.js'
+import { buttonLabel, newReceipt, cardsFor, categoriesFor, previewCatalog, mayApply, receiptKey, receipts, shopStates, sizeOf } from '../shop.js'
 
-const token=String(useRoute().params.token||'')
+// Only the authenticated management page mounts this component with adminPreview.
+const props=defineProps({adminPreview:Boolean,phonePreview:Boolean})
+const route=useRoute()
+const token=props.adminPreview?null:String(route.params.token||'')
+const shopRoot=ref()
 const items=ref([]), keyword=ref(''), category=ref(''), onlyAvailable=ref(false)
 const categories=computed(()=>categoriesFor(items.value))
 const cards=computed(()=>cardsFor(items.value,{category:category.value,keyword:keyword.value,onlyAvailable:onlyAvailable.value}))
@@ -27,18 +31,21 @@ function deny(){
   selecting.value=null
   applied.value=null
   recordOpen.value=false
-  problem.value='请向管理员索取最新的分享链接或二维码。'
+  problem.value=props.adminPreview?'请重新登录管理后台。':'请向管理员索取最新的分享链接或二维码。'
 }
 function shop(path,body={}){
+  if(props.adminPreview)throw new Error('预览模式下无法操作申领')
   return api.post('/public/shop/'+path,{...body,token}).then(r=>r.data)
 }
 async function load(){
   if(loading.value || disposed || denied.value)return
-  if(!/^[a-f0-9]{48}$/.test(token)){deny();return}
+  if(!props.adminPreview&&!/^[a-f0-9]{48}$/.test(token)){deny();return}
   loading.value=true
   problem.value=''
   try{
-    const data=await shop('catalog')
+    const data=props.adminPreview
+      ? previewCatalog((await api.get('/inventory/overview')).data.items)
+      : await shop('catalog')
     if(disposed || denied.value)return
     items.value=data
     ready.value=true
@@ -51,7 +58,7 @@ async function load(){
     }
     fetchImages(data)
   } catch(e){
-    if(e.response?.status===403)deny()
+    if(e.response?.status===403&&!props.adminPreview)deny()
     else problem.value=ready.value?'库存暂未刷新，请检查网络后重试。':errorMessage(e)
   } finally {loading.value=false}
 }
@@ -66,7 +73,10 @@ onBeforeUnmount(()=>{disposed=true;window.removeEventListener('pageshow',restore
 function resetFilter(){
   keyword.value='';category.value='';onlyAvailable.value=false
 }
-watch([keyword,category,onlyAvailable],()=>{if(window.scrollY>10)window.scrollTo(0,0)})
+watch([keyword,category,onlyAvailable],()=>{
+  if(props.adminPreview)shopRoot.value?.scrollTo(0,0)
+  else if(window.scrollY>10)window.scrollTo(0,0)
+})
 const variant=computed(()=>selecting.value?.variants.find(i=>i.id===chosen.value))
 function start(card){
   if(!mayApply(card) || loading.value)return
@@ -95,7 +105,7 @@ function remember(key){
   catch {savedLocally.value=false}
 }
 async function submit(){
-  if(submitting.value)return
+  if(props.adminPreview||submitting.value)return
   const item=variant.value
   formError.value=''
   if(!item){formError.value='请选择要申领的尺码';return}
@@ -128,7 +138,7 @@ async function submit(){
   } finally {submitting.value=false}
 }
 async function showRecords(){
-  if(recordBusy.value)return
+  if(props.adminPreview||recordBusy.value)return
   applied.value=null
   recordOpen.value=true
   recordError.value=''
@@ -144,7 +154,7 @@ async function showRecords(){
 }
 </script>
 <template>
-  <div class="shop">
+  <div ref="shopRoot" class="shop">
     <header class="shop-header">
       <div class="shop-width">
         <div class="signature">
@@ -158,7 +168,7 @@ async function showRecords(){
             <button v-if="keyword" aria-label="清空搜索" @click="keyword=''"><Close/></button>
           </label>
           <div class="shop-tools">
-            <button class="mine" @click="showRecords"><Document/><span>我的申领</span></button>
+            <button class="mine" :disabled="adminPreview" :title="adminPreview?'预览不显示个人申领记录':undefined" @click="showRecords"><Document/><span>我的申领</span></button>
             <button :disabled="loading" aria-label="刷新库存" title="刷新库存" @click="load"><Refresh :class="{spin:loading}"/></button>
           </div>
         </template>
@@ -174,7 +184,7 @@ async function showRecords(){
         </button>
       </nav>
       <section v-if="denied" class="shop-empty">
-        <img src="/stickers/hello.webp" alt=""/><h2>橱窗链接无效或已更新</h2><p>{{problem}}</p>
+        <img src="/stickers/hello.webp" alt=""/><h2>{{adminPreview?'预览权限已失效':'橱窗链接无效或已更新'}}</h2><p>{{problem}}</p>
       </section>
       <template v-else>
         <div v-if="problem || photoError" role="alert" class="shop-problem">{{problem||'部分图片未加载'}} <button @click="load">重新加载</button></div>
@@ -198,12 +208,13 @@ async function showRecords(){
         <section v-else-if="ready" class="shop-empty">
           <img src="/stickers/hello.webp" alt=""/>
           <h2>{{items.length?'没有匹配的货品':'暂无上架货品'}}</h2>
+          <p v-if="adminPreview&&!items.length">在「上架管理」中开启「上架展示」并保存后，货品会出现在这里。</p>
           <button v-if="items.length" class="apply" @click="resetFilter">清除筛选</button>
         </section>
       </template>
     </main>
 
-    <el-dialog :model-value="!!preview" width="530px" title="货品图片" align-center @close="preview=null">
+    <el-dialog :append-to-body="adminPreview" :model-value="!!preview" :width="phonePreview?'366px':'530px'" title="货品图片" align-center @close="preview=null">
       <template v-if="preview">
         <div class="zoom-image">
           <img v-if="images[preview.image_key]" :src="images[preview.image_key]" :alt="preview.title"/>
@@ -219,7 +230,7 @@ async function showRecords(){
       </template>
     </el-dialog>
 
-    <el-dialog :model-value="!!selecting" title="填写申领单" width="458px" align-center
+    <el-dialog :append-to-body="adminPreview" :model-value="!!selecting" :title="adminPreview?'申领单预览':'填写申领单'" :width="phonePreview?'366px':'458px'" align-center
       :show-close="!submitting" :close-on-click-modal="false" :close-on-press-escape="!submitting" @close="selecting=null">
       <form v-if="selecting" class="request-form" @submit.prevent="submit">
         <div class="selection">
@@ -234,16 +245,16 @@ async function showRecords(){
           </div>
         </fieldset>
         <div class="person-fields">
-          <label>姓名<el-input v-model="form.applicant" :disabled="submitting" maxlength="40" placeholder="请输入姓名" autocomplete="off"/></label>
-          <label>部门<el-input v-model="form.department" :disabled="submitting" maxlength="60" placeholder="请输入部门" autocomplete="off"/></label>
+          <label>姓名<el-input v-model="form.applicant" :disabled="adminPreview||submitting" maxlength="40" placeholder="请输入姓名" autocomplete="off"/></label>
+          <label>部门<el-input v-model="form.department" :disabled="adminPreview||submitting" maxlength="60" placeholder="请输入部门" autocomplete="off"/></label>
         </div>
         <label class="amount">申领数量
           <el-input-number v-model="form.quantity" :disabled="!mayApply(variant)||submitting" :min="1" :max="Math.max(1,Math.min(variant?.available||1,100000000))" step-strictly inputmode="numeric"/>
         </label>
-        <label>申领原因<el-input v-model="form.reason" type="textarea" :disabled="submitting" :rows="2" maxlength="200" show-word-limit placeholder="请简要说明用途"/></label>
-        <p class="form-hint">管理员审批通过后预留库存，发放时确认出库。</p>
+        <label>申领原因<el-input v-model="form.reason" type="textarea" :disabled="adminPreview||submitting" :rows="2" maxlength="200" show-word-limit placeholder="请简要说明用途"/></label>
+        <p class="form-hint">{{adminPreview?'仅供预览，无法提交申领。':'管理员审批通过后预留库存，发放时确认出库。'}}</p>
         <p v-if="formError" role="alert" class="form-error">{{formError}}</p>
-        <button class="apply submit" type="submit" :disabled="submitting||loading">{{submitting?'提交中…':'提交申领'}}</button>
+        <button class="apply submit" type="submit" :disabled="adminPreview||submitting||loading">{{submitting?'提交中…':'提交申领'}}</button>
       </form>
     </el-dialog>
 

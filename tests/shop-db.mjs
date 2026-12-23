@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { previewCatalog } from '../web/src/shop.js'
 
 // Tiny WebP, with no original catalog assets or personal data in this suite.
 const image='data:image/webp;base64,UklGRjoAAABXRUJQVlA4IC4AAADwAQCdASoCAAIAAUAmJaACdLoB+AAETAAA/su3/9cB+cB+cB/Mt/+LORiOy8AA'
@@ -153,6 +154,9 @@ export async function testShop({owner,post,postItem,putItem,getItem,balance,race
   await balance(legacy,9,0)
   await balance(photoItem,8,0)
   assert.equal((await ledger({itemId:legacy.id})).total,1)
+  const adminPreview=previewCatalog((await get('/inventory/overview')).items)
+  assert.deepEqual(adminPreview,await shop('catalog',fresh))
+  assert.ok(adminPreview.every(row=>!('note' in row||'sku' in row||'on_hand' in row)))
   const rows=[{name:'图文混排甲',image},{name:'图文混排乙',opening:2}]
   assert.equal((await post('/inventory/import',{rows,requestId:randomUUID()})).imported,2)
   const overview=(await get('/inventory/overview')).items
