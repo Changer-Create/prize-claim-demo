@@ -1,0 +1,14 @@
+# Serve the existing card portal and the built system only.
+exclude:
+  - web
+  - supabase
+  - tests
+  - scripts
+  - docs
+  - package.json
+  - pnpm-lock.yaml
+  - pnpm-workspace.yaml
+  - vite.config.js
+  - README.md
+  - CHANGELOG.md
+  - DECISIONS.md

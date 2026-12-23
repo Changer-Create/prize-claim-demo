@@ -1,0 +1,7 @@
+*.webp binary
+*.vue text eol=lf
+*.mjs text eol=lf
+*.sql text eol=lf
+web/** text=auto eol=lf
+system/assets/* linguist-generated=true
+system/stickers/* linguist-generated=true

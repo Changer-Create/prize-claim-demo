@@ -1,0 +1,7 @@
+packages:
+  - .
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - read-excel-file@9.3.32
+  - write-excel-file@4.1.23
