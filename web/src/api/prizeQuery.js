@@ -8,6 +8,7 @@ export function isQueryConnectionError(error) {
 export function reportPrizeQuery(error) {
   if (!isQueryConnectionError(error)) return report(error)
   return ElMessageBox.alert('请联系现场工作人员，用备用纸质版签收', '网络连接失败', {
-    type: 'warning', confirmButtonText: '我知道了', showClose: false
+    type: 'warning', confirmButtonText: '我知道了', showClose: false,
+    customStyle: { maxWidth: 'min(420px, calc(100vw - 32px))' }
   }).catch(report)
 }
