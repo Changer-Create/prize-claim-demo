@@ -27,6 +27,11 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
   const seen=new Set(),usedCodes=new Set(),totals=new Map()
   const lines=rows.map((row,n)=>{
     const errors=[]
+    let extraInvalid=false
+    function extraError(message){
+      extraInvalid=true
+      errors.push(message)
+    }
     const quantity=row.quantity
     const item=index.get(row.itemId)
     let body,after
@@ -38,13 +43,13 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
       else if(seen.has(key))errors.push('本批名称与规格重复，请合并数量')
       if(key)seen.add(key)
       if(sku){
-        if(!/^[A-Z0-9][A-Z0-9._-]{0,39}$/.test(sku))errors.push('请检查物品编码格式')
-        else if(codes.has(norm(sku))||usedCodes.has(sku))errors.push('编码已存在或本批重复')
+        if(!/^[A-Z0-9][A-Z0-9._-]{0,39}$/.test(sku))extraError('请检查物品编码格式')
+        else if(codes.has(norm(sku))||usedCodes.has(sku))extraError('编码已存在或本批重复')
         usedCodes.add(sku)
       }
       if(!row.unit.trim()||row.unit.trim().length>12)errors.push('请填写单位，最多 12 字')
-      if(!valid(row.threshold))errors.push('预警值需为 0 到 1 亿之间的整数')
-      if(row.category.trim().length>50||row.location.trim().length>100)errors.push('分类最多 50 字，库位最多 100 字')
+      if(!valid(row.threshold))extraError('预警值需为 0 到 1 亿之间的整数')
+      if(row.category.trim().length>50||row.location.trim().length>100)extraError('分类最多 50 字，库位最多 100 字')
       body={name,sku,category:row.category.trim(),unit:row.unit.trim(),location:row.location.trim(),opening:quantity,
         threshold:row.threshold,for_prize:row.for_prize,note:row.note.trim()}
     }else{
@@ -61,12 +66,12 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
       }
       body={itemId:row.itemId,quantity,revision:item?.revision,party:row.party.trim()||party.trim(),note:row.note.trim()||note.trim()}
       if(!body.party&&!body.note)errors.push('请填写'+(mode==='IN'?'来源':'去向')+'或备注')
-      if(body.party.length>120)errors.push('来源或去向最多 120 字')
+      if(body.party.length>120)extraError('来源或去向最多 120 字')
     }
-    if(body.note.length>500)errors.push('备注最多 500 字')
+    if(body.note.length>500)extraError('备注最多 500 字')
     const unit=create?body.unit:item?.unit
     if(valid(quantity)&&unit)totals.set(unit,(totals.get(unit)||0)+quantity)
-    return {number:n+1,row,item,body,after,errors}
+    return {number:n+1,row,item,body,after,errors,extraInvalid}
   })
   const error=(!rows.length||rows.length>maxLines)?'每批可登记 1 至 '+maxLines+' 种物品':
     !create&&!(mode==='IN'?inbound:mode==='OUT'?outbound:[]).includes(kind)?'请检查出入库类型':''

@@ -16,7 +16,7 @@ const create=computed(()=>mode.value==='NEW')
 const incoming=computed(()=>mode.value==='IN')
 const action=computed(()=>create.value?'建档':incoming.value?'入库':'出库')
 const partyLabel=computed(()=>incoming.value?'来源 / 供应方':'去向 / 领用人')
-const example=computed(()=>create.value?'蓝色保温杯 500ml 二十个放 A 区，帆布袋 30 个放 B 架':
+const example=computed(()=>create.value?'蓝色保温杯 500ml 二十个，帆布袋大号 30 个，冰箱贴 50 枚':
   incoming.value?'采购帆布袋 20 个、冰箱贴 30 枚，来源：文创供应商':'综合管理部领了帆布袋 2 个、冰箱贴 3 枚，用于年会')
 const categories=computed(()=>[...new Set(stock.value.map(i=>i.category).filter(Boolean))].sort())
 const active=computed(()=>stock.value.filter(i=>i.active))
@@ -102,6 +102,7 @@ function preview(){
   if(check.value.error){error.value=check.value.error;return}
   const first=check.value.invalid[0]
   if(first){
+    if(first.extraInvalid)first.row.more=true
     error.value='第 '+first.number+' 行 · '+first.errors[0]
     jump(first.number)
     return
@@ -172,13 +173,14 @@ defineExpose({open})
           <p v-if="feedback" class="smart-status" role="status">{{feedback}}</p>
         </section>
         <div v-if="!create" class="batch-common">
-          <label><span>{{action}}类型</span>
-            <el-select v-model="common.kind" :aria-label="action+'类型'">
+          <label><span class="batch-required">{{action}}类型</span>
+            <el-select v-model="common.kind" :aria-label="action+'类型'" aria-required="true">
               <el-option v-for="k in incoming?inbound:outbound" :key="k" :label="kinds[k]" :value="k"/>
             </el-select>
           </label>
-          <label><span>{{partyLabel}}</span><el-input v-model="common.party" maxlength="120" :aria-label="partyLabel" placeholder="整批共用，可逐行修改"/></label>
+          <label><span>{{partyLabel}}</span><el-input v-model="common.party" maxlength="120" :aria-label="partyLabel" placeholder="整批共用"/></label>
           <label><span>备注</span><el-input v-model="common.note" maxlength="500" aria-label="整批备注" placeholder="事由或关联单号"/></label>
+          <p class="batch-either batch-required">{{incoming?'来源':'去向'}}和备注至少填一项，可在「更多」中逐行修改。</p>
         </div>
       </template>
       <div class="batch-heading">
@@ -188,8 +190,8 @@ defineExpose({open})
       </div>
       <div v-if="!review" class="batch-grid batch-labels" :class="{creating:create}">
         <span>#</span>
-        <template v-if="create"><span>物品名称</span><span>规格</span><span>期初数量</span><span>单位</span><span>库位</span></template>
-        <template v-else><span>物品 / 编码</span><span>{{action}}数量</span><span>当前可用</span><span>{{action}}后可用</span></template>
+        <template v-if="create"><span class="batch-required">物品名称</span><span>规格</span><span class="batch-required">期初数量</span><span class="batch-required">单位</span></template>
+        <template v-else><span class="batch-required">物品 / 编码</span><span class="batch-required">{{action}}数量</span><span>当前可用</span><span>{{action}}后可用</span></template>
         <span>操作</span>
       </div>
       <div v-for="{number:n,row:r,item,body,after,errors} in lines" :key="r.key" :data-line="n" class="batch-line">
@@ -205,24 +207,23 @@ defineExpose({open})
           <div class="batch-grid" :class="{creating:create}">
             <span class="line-number">{{n}}</span>
             <template v-if="create">
-              <label class="line-name"><span>物品名称</span><el-input v-model="r.name" maxlength="100" :aria-label="'第'+n+'行物品名称'" placeholder="填写物品名称"/></label>
+              <label class="line-name"><span class="batch-required">物品名称</span><el-input v-model="r.name" maxlength="100" aria-required="true" :aria-label="'第'+n+'行物品名称'" placeholder="填写物品名称"/></label>
               <label class="line-spec"><span>规格</span><el-input v-model="r.spec" maxlength="100" :aria-label="'第'+n+'行规格'" placeholder="颜色、尺寸等"/></label>
             </template>
             <label v-else class="line-name">
-              <span>物品 / 编码</span>
-              <el-select v-model="r.itemId" :aria-label="'第'+n+'行物品'" filterable clearable
+              <span class="batch-required">物品 / 编码</span>
+              <el-select v-model="r.itemId" :aria-label="'第'+n+'行物品'" aria-required="true" filterable clearable
                 :placeholder="r.candidates.length>1?'请选择具体款式':'搜索名称或编码'" @change="selected(r)">
                 <el-option v-for="opt in options(r)" :key="opt.id" :value="opt.id" :label="opt.name+' · '+opt.sku"/>
               </el-select>
             </label>
             <label class="line-qty">
-              <span>{{create?'期初':action}}数量</span>
-              <el-input-number v-model="r.quantity" :aria-label="'第'+n+'行数量'" :controls="false" placeholder="数量" inputmode="numeric" @change="r.unitConfirmed=false"/>
+              <span class="batch-required">{{create?'期初':action}}数量</span>
+              <el-input-number v-model="r.quantity" :aria-label="'第'+n+'行数量'" aria-required="true" :controls="false" placeholder="数量" inputmode="numeric" @change="r.unitConfirmed=false"/>
               <em v-if="!create&&item">{{item.unit}}</em>
             </label>
             <template v-if="create">
-              <label class="line-unit"><span>单位</span><el-input v-model="r.unit" maxlength="12" :aria-label="'第'+n+'行单位'" placeholder="件"/></label>
-              <label class="line-slot"><span>库位</span><el-input v-model="r.location" maxlength="100" :aria-label="'第'+n+'行库位'" placeholder="存放位置"/></label>
+              <label class="line-unit"><span class="batch-required">单位</span><el-input v-model="r.unit" maxlength="12" aria-required="true" :aria-label="'第'+n+'行单位'" placeholder="件"/></label>
             </template>
             <template v-else>
               <div class="line-stock"><span>当前可用</span>{{item?fmt(item.available):'—'}}</div>
@@ -239,8 +240,9 @@ defineExpose({open})
               <label><span>分类</span><el-select v-model="r.category" filterable allow-create clearable default-first-option placeholder="选择或输入分类">
                 <el-option v-for="cat in categories" :key="cat" :value="cat" :label="cat"/>
               </el-select></label>
-              <label><span>低库存预警值</span><el-input-number v-model="r.threshold" :controls="false" inputmode="numeric"/></label>
+              <label><span class="batch-required">低库存预警值</span><el-input-number v-model="r.threshold" :aria-label="'第'+n+'行低库存预警值'" aria-required="true" :controls="false" inputmode="numeric"/></label>
               <label><span>可作奖品</span><el-switch v-model="r.for_prize" aria-label="允许活动预留" active-text="允许预留"/></label>
+              <label class="line-slot"><span>库位</span><el-input v-model="r.location" maxlength="100" :aria-label="'第'+n+'行库位'" placeholder="选填，库房、货架或柜号"/></label>
             </template>
             <label v-else><span>{{partyLabel}}</span><el-input v-model="r.party" maxlength="120" :placeholder="common.party||'留空使用整批设置'"/></label>
             <label class="line-note"><span>备注</span><el-input v-model="r.note" maxlength="500" :placeholder="create?'补充说明':common.note||'留空使用整批设置'"/></label>
@@ -250,7 +252,7 @@ defineExpose({open})
             <span v-if="item">实存 {{fmt(item.on_hand)}} · 预留 {{fmt(item.reserved)}} {{item.unit}}{{item.location?' · '+item.location:''}}</span>
           </div>
           <div v-if="!create&&item&&r.unit&&r.unit!==item.unit" class="line-check">
-            <el-checkbox v-model="r.unitConfirmed">原文为“{{r.unit}}”，已核对数量按“{{item.unit}}”登记</el-checkbox>
+            <el-checkbox v-model="r.unitConfirmed" aria-required="true"><span class="batch-required">原文为“{{r.unit}}”，已核对数量按“{{item.unit}}”登记</span></el-checkbox>
           </div>
           <p v-if="errors.length&&(attempted||r.raw||r.itemId||r.name)" class="line-errors">{{errors.join('；')}}</p>
         </template>
@@ -286,6 +288,8 @@ defineExpose({open})
 .inventory-batch .smart-line .el-button {height:54px;padding-inline:20px}
 .inventory-batch .smart-status {margin:9px 0 0;color:#1653b3;font-size:13px}
 .batch-common,.batch-extra {display:grid;grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.inventory-batch .batch-required::before {content:"*";color:var(--error);font-weight:700;margin-right:4px}
+.batch-either {grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.5;margin:0}
 .inventory-batch label,.batch-grid>* {min-width:0}
 .batch-common label>span:first-child,.batch-extra label>span:first-child {display:block;font-size:13px;margin-bottom:6px}
 .batch-heading,.batch-bottom {justify-content:space-between;color:var(--navy)}
@@ -293,7 +297,7 @@ defineExpose({open})
 .batch-heading strong {font-size:15px}
 .batch-heading strong span {display:inline-block;color:var(--primary);background:#eaf2ff;font-size:12px;padding:1px 7px;border-radius:8px;vertical-align:2px}
 .batch-grid {display:grid;align-items:center;gap:10px;grid-template-columns:24px minmax(200px,1fr) 122px 100px 100px 94px}
-.batch-grid.creating {grid-template-columns:24px minmax(160px,1.5fr) minmax(126px,1.1fr) 92px 68px minmax(100px,1fr) 94px}
+.batch-grid.creating {grid-template-columns:24px minmax(160px,1.45fr) minmax(126px,1fr) 112px 88px 94px}
 .batch-grid label>span:first-child,.line-stock span {display:none}
 .batch-labels {background:#f1f5fc;color:#456181;border-radius:9px;font-size:13px;padding:10px 8px}
 .line-number,.batch-labels span:first-child {color:var(--muted);text-align:center}
@@ -312,7 +316,7 @@ defineExpose({open})
 .batch-extra,.line-source,.line-errors,.line-check {margin-left:34px}
 .batch-extra {grid-template-columns:repeat(2,minmax(0,1fr));padding:12px 14px;background:#f6f9fe;border-radius:10px;margin-top:10px}
 .batch-extra.creating {grid-template-columns:1fr 1fr .75fr .85fr}
-.batch-extra.creating .line-note {grid-column:1/-1}
+.batch-extra.creating .line-slot,.batch-extra.creating .line-note {grid-column:span 2}
 .line-source,.line-errors,.batch-hint,.batch-error,.batch-review small {font-size:13px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .line-source {display:flex;gap:4px 18px;flex-wrap:wrap;margin-top:8px}
 .line-check .el-checkbox {white-space:normal;height:auto;min-height:34px;margin:4px 0 0}
@@ -335,7 +339,7 @@ defineExpose({open})
   .batch-grid label>span:first-child,.line-stock span {display:block;color:#59728e;font-weight:400;font-size:12px;margin-bottom:4px}
   .batch-grid label,.line-stock {grid-column:span 2}
   .batch-grid .line-name {grid-column:1/-1}
-  .batch-grid.creating .line-name,.batch-grid .line-spec {grid-column:span 3}
+  .batch-grid.creating label {grid-column:span 3}
   .batch-grid .line-qty {display:block;position:relative}
   .line-qty:has(em) .el-input-number {width:calc(100% - 23px)}
   .line-qty em {margin-left:4px}
@@ -357,7 +361,7 @@ defineExpose({open})
   .inventory-batch .smart-line,.batch-bottom {flex-direction:column;align-items:stretch;gap:8px}
   .inventory-batch .smart-line .el-button {height:36px}
   .batch-common {grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
-  .batch-common label:last-child {grid-column:1/-1}
+  .batch-common label:last-of-type {grid-column:1/-1}
   .batch-buttons .el-button {flex:1}
   .batch-sum {font-size:13px}
   .batch-extra .line-note {grid-column:1/-1}

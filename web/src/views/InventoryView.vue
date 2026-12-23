@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
-import { Download, Plus, Search, Upload, BottomLeft, TopRight } from '@element-plus/icons-vue'
+import { Download, Plus, Search, Upload, BottomLeft, TopRight, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
 import { api,report } from '../api/client.js'
 import { useStock } from '../api/useStock.js'
 import { fmt,isLow,filterItems,when,stateName } from '../domain.js'
@@ -31,6 +31,7 @@ function saved(mode){
   load()
 }
 const movement=ref(),form=reactive({}),editing=ref(false),busy=ref(false)
+const editMore=ref(false)
 const importing=ref(false),importRows=ref([]),importRequest=ref(''),upload=ref()
 const detail=ref(null),drawer=ref(false)
 const filters=[['','全部在用'],['low','低库存'],['reserved','有预留'],['prizes','可作奖品'],['regular','仅日常使用'],['inactive','已停用']]
@@ -46,6 +47,7 @@ function openEditor(row) {
   if(!row)return movement.value.open('NEW')
   Object.assign(form,{ id:null, revision:null, name:'',sku:'',category:'',unit:'件',location:'',note:'',
     opening:0,threshold:0,for_prize:false,active:true },row || {},{requestId:crypto.randomUUID()})
+  editMore.value=false
   editing.value=true
 }
 async function save(){
@@ -164,18 +166,21 @@ function template() {
       <el-pagination v-if="filtered.length>pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length" layout="prev,pager,next"/>
     </div>
     <StockMove ref="movement" :items="all" @saved="saved"/>
-    <el-dialog v-model="editing" title="编辑物品" width="560px" :close-on-click-modal="false" :show-close="!busy" destroy-on-close>
+    <el-dialog v-model="editing" class="stock-editor" title="编辑物品" width="560px" :close-on-click-modal="false" :show-close="!busy" destroy-on-close>
       <el-form label-position="top" @submit.prevent>
-        <div class="form-row">
-          <el-form-item label="物品名称" required><el-input v-model="form.name" maxlength="100" placeholder="不同规格请在名称中区分"/></el-form-item>
+        <div class="form-row edit-grid">
+          <el-form-item label="物品名称" required><el-input v-model="form.name" aria-required="true" maxlength="100" placeholder="不同规格请在名称中区分"/></el-form-item>
           <el-form-item label="物品编码"><el-input v-model="form.sku" maxlength="40" :disabled="!!form.id" placeholder="留空自动生成"/></el-form-item>
           <el-form-item label="分类"><el-select v-model="form.category" placeholder="选择或输入新分类" filterable allow-create default-first-option clearable><el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat"/></el-select></el-form-item>
-          <el-form-item label="计量单位" required><el-input v-model="form.unit" maxlength="12" placeholder="件、套、个…"/></el-form-item>
-          <el-form-item label="存放位置"><el-input v-model="form.location" maxlength="100" placeholder="库房、货架或柜号"/></el-form-item>
-          <el-form-item label="低库存预警值"><el-input-number v-model="form.threshold" inputmode="numeric" controls-position="right"/></el-form-item>
+          <el-form-item label="计量单位" required><el-input v-model="form.unit" aria-required="true" maxlength="12" placeholder="件、套、个…"/></el-form-item>
+          <el-form-item label="低库存预警值" required><el-input-number v-model="form.threshold" aria-required="true" inputmode="numeric" controls-position="right"/></el-form-item>
           <el-form-item label="使用状态"><el-switch v-model="form.active" :disabled="form.on_hand>0" active-text="在用" inactive-text="停用"/></el-form-item>
-          <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>0" active-text="允许活动预留"/></el-form-item>
+          <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>0" active-text="允许预留"/></el-form-item>
+          <el-button class="edit-more" link type="primary" :aria-expanded="editMore" @click="editMore=!editMore">
+            {{editMore?'收起':'更多'}}<el-icon><component :is="editMore?ArrowUp:ArrowDown"/></el-icon>
+          </el-button>
         </div>
+        <el-form-item v-if="editMore" label="库位"><el-input v-model="form.location" maxlength="100" placeholder="选填，库房、货架或柜号"/></el-form-item>
         <el-form-item label="备注"><el-input v-model="form.note" type="textarea" :rows="2" maxlength="500" show-word-limit/></el-form-item>
         <p class="hint">可用数量低于或等于预警值时提醒。停用前需清空实存，流水将保留。</p>
       </el-form>
@@ -215,6 +220,18 @@ function template() {
 </template>
 
 <style scoped>
+.edit-more {justify-self:end;align-self:end;margin-bottom:22px}
+.edit-more :deep(.el-icon) {margin-left:4px}
+@media(max-width:620px), (max-height:800px){
+  :global(.el-dialog.stock-editor) {display:flex;flex-direction:column;margin:10px auto;max-height:calc(100dvh - 20px)}
+  :global(.stock-editor .el-dialog__body) {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px}
+}
+@media(max-width:620px){
+  .form-row.edit-grid {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+  .edit-grid>.el-form-item:nth-child(-n+2) {grid-column:1/-1}
+  .edit-grid>.el-form-item {margin-bottom:12px}
+  .edit-more {margin-bottom:16px}
+}
 .stock-selection,.stock-batch-actions,.stock-pick {display:flex;align-items:center;gap:12px}
 .stock-selection {flex-wrap:wrap;margin:0 0 13px;gap:7px 14px;font-size:14px;color:var(--muted)}
 .stock-selection .el-checkbox,.stock-pick .el-checkbox {margin:0}

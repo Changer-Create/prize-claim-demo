@@ -138,6 +138,21 @@ test('common phrases, compact shelf locations and multi-pack ambiguity',()=>{
   assert.equal(pack.rows[1].quantity,20)
 })
 
+test('optional shelf locations survive review and hidden validation errors identify the right row',()=>{
+  const form=rows=>checkBatch({mode:'NEW',items:[],rows})
+  const manual=newLine('NEW',{name:'测试杯'})
+  const recognized=newLine('NEW',read('测试礼品袋三十个放A架').rows[0])
+  const entries=form([manual,recognized])
+  assert.deepEqual(entries.invalid,[])
+  assert.deepEqual(entries.payload.rows.map(r=>[r.location,r.opening]),[['',0],['A架',30]])
+  assert.equal(form([{...manual,unit:''}]).invalid[0].extraInvalid,false)
+  for(const field of [{location:'架'.repeat(101)},{threshold:null},{sku:'?'}]){
+    const [bad]=form([manual,{...recognized,...field}]).invalid
+    assert.equal(bad.number,2)
+    assert.equal(bad.extraInvalid,true)
+  }
+})
+
 test('colloquial directions and codes work with or without punctuation',()=>{
   const ids=s=>read(s,'OUT').rows.map(r=>r.itemId)
   assert.deepEqual(ids('物品编码：WC-001，数量：4，物品编码：WC-002，数量：5'),[1,2])
