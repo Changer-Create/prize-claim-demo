@@ -4,13 +4,14 @@ import { useRoute,useRouter } from 'vue-router'
 import { Box, Present,Search,User,Delete } from '@element-plus/icons-vue'
 import PickupAction from '../components/PickupAction.vue'
 import { api,report } from '../api/client.js'
+import { isQueryConnectionError, reportPrizeQuery } from '../api/prizeQuery.js'
 import { when,stateName } from '../domain.js'
 const DepartmentPickup=defineAsyncComponent(()=>import('./DepartmentPickup.vue'))
 const pickupOptions=ref([]),picking=ref(false),pickupHint=ref(''),globalManual=ref(false)
 const route=useRoute(),router=useRouter()
 const token=route.params.token
 const global=!token
-const ev=ref(null),found=ref(false),rows=ref([]),searched=ref(false),busy=ref(false),failed=ref(false)
+const ev=ref(null),found=ref(false),rows=ref([]),searched=ref(false),busy=ref(false),failed=ref('')
 const form=reactive({employeeName:'',employeeNo:'',activityToken:token})
 const proxyDialog=ref(false),proxyPeople=ref([]),draft=ref([])
 const own=computed(()=>rows.value.filter(r=>r.status==='WAITING'))
@@ -24,11 +25,18 @@ const groups=computed(()=>[{employeeName:form.employeeName,employeeNo:form.emplo
 const receiver=()=>({receiverName:form.employeeName,receiverEmployeeNo:form.employeeNo,activityToken:token})
 const prefix=global?'/public/global-':'/public/'
 const emptyPerson=()=>({employeeName:'',employeeNo:''})
-onMounted(async()=>{
-  if(global) return
-  try{ev.value=(await api.get('/activities/public/'+token)).data}
-  catch(e){failed.value=true;report(e)}
-})
+onMounted(loadActivity)
+async function loadActivity(){
+  if(global || busy.value) return
+  busy.value=true
+  try{
+    ev.value=(await api.get('/activities/public/'+token)).data
+    failed.value=''
+  }catch(e){
+    failed.value=isQueryConnectionError(e)?'网络连接失败，请恢复网络后重试。':'无法打开活动，请核对领取链接。'
+    await reportPrizeQuery(e)
+  }finally{busy.value=false}
+}
 async function query(wantsPickup=false) {
   if(busy.value) return
   if(!form.employeeName || !form.employeeNo) return ElMessage.warning('请填写姓名和工号')
@@ -49,13 +57,14 @@ async function query(wantsPickup=false) {
     if(!global) ev.value=data.activity
     proxyPeople.value=[]
     searched.value=true
-  }catch(e){report(e)}finally{busy.value=false}
+  }catch(e){await reportPrizeQuery(e)}finally{busy.value=false}
 }
 function addPeople(){
   draft.value=[emptyPerson()]
   proxyDialog.value=true
 }
 async function addProxy() {
+  if(busy.value) return
   const people=draft.value.filter(p=>p.employeeName || p.employeeNo)
   if(!people.length || people.some(p=>!p.employeeName || !p.employeeNo)) return ElMessage.warning('请填写完整的代领信息')
   if(people.length+proxyPeople.value.length>50) return ElMessage.warning('最多为 50 位员工代领')
@@ -65,7 +74,7 @@ async function addProxy() {
     const {data}=await api.post(prefix+'proxy-query-batch',{...receiver(),people})
     proxyPeople.value.push(...data.people)
     proxyDialog.value=false
-  }catch(e){report(e)}finally{busy.value=false}
+  }catch(e){await reportPrizeQuery(e)}finally{busy.value=false}
 }
 async function submitBatch(){
   if(busy.value || !all.value.length) return
@@ -87,7 +96,10 @@ function reset(){
   <div class="mobile-flow">
     <header class="public-header"><router-link to="/" class="public-brand"><Present/>{{global?'跨活动统一领奖':'活动领奖'}}</router-link><router-link to="/">返回首页</router-link></header>
     <main class="query-main">
-      <div v-if="failed" class="no-results">无法打开活动，请核对领取链接。</div>
+      <div v-if="failed" class="no-results" role="alert">
+        {{failed}}
+        <el-button class="full-action" :loading="busy" @click="loadActivity">重新加载活动</el-button>
+      </div>
       <DepartmentPickup v-else-if="picking" :person="form" :options="pickupOptions" @close="picking=false"/>
       <template v-else-if="!searched">
         <div class="query-intro">

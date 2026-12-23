@@ -3,6 +3,7 @@ import { computed, ref, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, OfficeBuilding, Search, Refresh, CircleCheckFilled } from '@element-plus/icons-vue'
 import { api, errorMessage } from '../api/client.js'
+import { isQueryConnectionError, reportPrizeQuery } from '../api/prizeQuery.js'
 import { selectionBody } from '../department.js'
 import PrizeSummary from '../components/PrizeSummary.vue'
 
@@ -58,7 +59,12 @@ async function load(name){
     if(version!==sequence) return
     people.value=data.people
     loaded.value=true
-  } catch(e) { if(version===sequence) failure.value=errorMessage(e) }
+  } catch(e) {
+    if(version!==sequence) return
+    const disconnected=isQueryConnectionError(e)
+    failure.value=disconnected?'网络连接失败，请恢复网络后重试。':errorMessage(e)
+    if(disconnected) await reportPrizeQuery(e)
+  }
   finally{ if(version===sequence) loading.value=false }
 }
 function back(){

@@ -1,4 +1,4 @@
-const endpoint = import.meta.env.VITE_LOCAL_API === '1' && import.meta.env.DEV
+const endpoint = import.meta.env?.VITE_LOCAL_API === '1' && import.meta.env.DEV
   ? '/api'
   : 'https://bjjralybdcuczwllxbvo.supabase.co/functions/v1/prize-system'
 const tokenKey = 'creative_inventory_session'
@@ -25,6 +25,8 @@ export async function logout() {
   finally { clearSession(); location.hash = '/login' }
 }
 
+export class NetworkError extends Error {}
+
 async function request(method, path, data, options = {}) {
   if (!/^\/[a-zA-Z0-9_/-]+$/.test(path)) throw new Error('请求地址无效')
   const params = new URLSearchParams({ ...options.params, client: 'github-system' })
@@ -46,14 +48,17 @@ async function request(method, path, data, options = {}) {
         clearSession()
         if (!location.hash.startsWith('#/login')) location.hash = '/login?redirect=' + encodeURIComponent(location.hash.slice(1))
       }
-      const error = new Error(info.message || '请求未完成，请刷新后重试')
+      const error = new Error(info?.message || '请求未完成，请刷新后重试')
       error.response = { status: response.status, data: info }
       throw error
     }
     return { data: options.responseType === 'blob' ? await response.blob() : await response.json() }
   } catch (error) {
     if (error.response) throw error
-    throw new Error('网络连接中断，请刷新核对记录后再操作')
+    if (controller.signal.aborted || error instanceof TypeError || ['AbortError', 'TimeoutError', 'NetworkError'].includes(error.name)) {
+      throw new NetworkError('网络连接中断，请刷新核对记录后再操作', { cause: error })
+    }
+    throw new Error('服务响应异常，请刷新后重试', { cause: error })
   } finally { clearTimeout(cancel) }
 }
 export const api = {
