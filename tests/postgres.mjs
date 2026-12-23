@@ -7,6 +7,7 @@ import { testDepartments } from './department-db.mjs'
 import { testClaimVerification } from './verification-db.mjs'
 import { testInventoryBatches } from './inventory-batch-db.mjs'
 import { testShop } from './shop-db.mjs'
+import { testMailing } from './mailing-db.mjs'
 
 const fixture = process.env.AWARD_BASELINE_SQL
 if (!fixture) throw new Error('Set AWARD_BASELINE_SQL to the local schema-only award_cloud V2 migration bundle')
@@ -338,6 +339,7 @@ async function verify() {
   await testClaimVerification({owner,event,win,postItem,balance,get,staffCall,call,edit,race,rpc})
   await testInventoryBatches({owner,post,postItem,getItem,balance,race,call,staffCall,admin,event,win})
   await testShop({owner,post,postItem,putItem,getItem,balance,race,call,staffCall,admin,event,win,winner,edit,move,get,pub,ledger})
+  await testMailing({owner,post,get,call,staffCall,admin,pub,race})
   const sums=await owner.query(`select i.sku from inventory.items i where i.on_hand<>coalesce(
     (select sum(delta) from inventory.movements m where m.item_id=i.id),0) or i.reserved<>coalesce(
     (select sum(reserved_delta) from inventory.movements m where m.item_id=i.id),0) or i.shop_reserved<>coalesce(

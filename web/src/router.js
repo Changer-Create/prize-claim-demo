@@ -13,6 +13,7 @@ const routes = [
       { path: 'inventory', component: () => import('./views/InventoryView.vue'), meta:{title:'物品库存'} },
       { path: 'showcase', component: () => import('./views/ShowcaseView.vue'), meta:{title:'文创橱窗'} },
       { path: 'ledger', component: () => import('./views/LedgerView.vue'), meta:{title:'出入库流水'} },
+      { path: 'mailing', component: () => import('./views/MailingView.vue'), meta:{title:'邮寄登记'} },
       { path: 'activities', component: () => import('./views/ActivitiesView.vue'), meta:{title:'活动管理'} },
       { path: 'winners', component: winners, props: {mode:'winners'}, meta:{title:'中奖名单',event:true} },
       { path: 'stocks', component: winners, props: {mode:'stocks'}, meta:{title:'活动预留',event:true} },
@@ -22,6 +23,7 @@ const routes = [
       { path: 'records', redirect:'/admin/winners' }
     ]
   },
+  { path: '/mail/:token?', component: () => import('./views/MailingForm.vue'),meta:{title:'邮寄地址登记'} },
   { path: '/shop/:token?', component: () => import('./views/ShopView.vue'),meta:{title:'文创橱窗'} },
   { path: '/activity/:token',component:employee,meta:{title:'活动领奖'} },
   { path: '/global-claim',component:employee,meta:{title:'跨活动领奖'} },
