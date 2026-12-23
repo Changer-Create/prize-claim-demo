@@ -2,6 +2,26 @@ import { inbound, outbound, projectBalance } from './domain.js'
 import { completeName } from './recognizeInventory.js'
 
 export const maxLines=1000
+
+// Keep examples compatible with the selected movement so copying one cannot switch the type.
+const examples={
+  NEW:'蓝色保温杯 20 个',
+  PURCHASE:'印刷厂送来帆布袋20个',
+  RETURN:'文化组退回帆布袋5个',
+  OTHER_IN:'文化组送来冰箱贴30枚',
+  USE:'文化组领用帆布袋2个',
+  GIFT:'赠送给客户 帆布袋2个',
+  SALE:'冰箱贴3枚，备注义卖',
+  DAMAGE:'帆布袋1个，备注破损',
+  OTHER_OUT:'帆布袋2个，用于年会'
+}
+
+export function inventoryPrompt(mode,kind){
+  const guide=mode==='NEW'?'写明品名、期初数量和单位':
+    mode==='IN'?'品名、数量、单位、来源或备注':'品名、数量、单位、去向或备注'
+  return guide+'\n例如　'+examples[mode==='NEW'?'NEW':kind]
+}
+
 const valid=(v,min=0)=>Number.isSafeInteger(v)&&v>=min&&v<=100000000
 const norm=s=>s.trim().normalize('NFKC').toLowerCase()
 const labelKey=s=>norm(s).replace(/[()\s·]/g,'')

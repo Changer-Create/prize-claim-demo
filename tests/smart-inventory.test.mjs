@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {completeName,parseWhole,recognizeInventory} from '../web/src/recognizeInventory.js'
-import {newLine,checkBatch,isBlank,maxLines} from '../web/src/inventoryBatch.js'
+import {newLine,checkBatch,inventoryPrompt,isBlank,maxLines} from '../web/src/inventoryBatch.js'
+import {inbound,outbound} from '../web/src/domain.js'
 
 const items=[
   ['帆布袋','个'],['冰箱贴','枚'],['保温杯（蓝色 500ml）','只'],['保温杯（粉色 500ml）','只'],
@@ -15,6 +16,27 @@ function checked(text,mode='NEW',overrides={}){
   return checkBatch({mode,items,kind:kind||(mode==='IN'?'PURCHASE':'USE'),party,note,
     rows:rows.map(r=>newLine(mode,r)),...overrides})
 }
+
+test('每个灰字示例都能填出有效明细，保留所选出入库类型',()=>{
+  const example=(mode,kind)=>{
+    const [guide,sample]=inventoryPrompt(mode,kind).split('\n')
+    assert.match(guide,/品名.*数量.*单位/)
+    assert.match(sample,/^例如　.+/)
+    return sample.slice(3)
+  }
+  const created=read(example('NEW')).rows
+  assert.deepEqual(created.map(info),[['保温杯','蓝色',20,'个','']])
+  for(const [mode,kinds] of [['IN',inbound],['OUT',outbound]]){
+    for(const kind of kinds){
+      const text=example(mode,kind)
+      const result=checked(text,mode,{kind})
+      assert.equal(read(text,mode).kind??kind,kind)
+      assert.equal(result.error,'')
+      assert.deepEqual(result.invalid,[],text)
+      assert.ok(result.lines.length>0)
+    }
+  }
+})
 
 test('one sentence fills several items with distinct specs, locations and units',()=>{
   const rows=read('新增蓝色保温杯500ml二十个放在A区2号柜，帆布袋大号30个放B架，冰箱贴星空款50枚放C柜').rows

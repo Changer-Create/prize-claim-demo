@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Delete, MagicStick, Plus } from '@element-plus/icon
 import { api, errorMessage, NetworkError } from '../api/client.js'
 import { fmt, kinds, inbound, outbound } from '../domain.js'
 import { recognizeInventory } from '../recognizeInventory.js'
-import { checkBatch, isBlank, maxLines, newLine } from '../inventoryBatch.js'
+import { checkBatch, inventoryPrompt, isBlank, maxLines, newLine } from '../inventoryBatch.js'
 
 const props=defineProps({items:{type:Array,required:true}})
 const emit=defineEmits(['saved'])
@@ -16,8 +16,7 @@ const create=computed(()=>mode.value==='NEW')
 const incoming=computed(()=>mode.value==='IN')
 const action=computed(()=>create.value?'建档':incoming.value?'入库':'出库')
 const partyLabel=computed(()=>incoming.value?'来源 / 供应方':'去向 / 领用人')
-const example=computed(()=>create.value?'蓝色保温杯 500ml 二十个，帆布袋大号 30 个，冰箱贴 50 枚':
-  incoming.value?'采购帆布袋 20 个、冰箱贴 30 枚，来源：文创供应商':'综合管理部领了帆布袋 2 个、冰箱贴 3 枚，用于年会')
+const prompt=computed(()=>inventoryPrompt(mode.value,common.kind))
 const categories=computed(()=>[...new Set(stock.value.map(i=>i.category).filter(Boolean))].sort())
 const active=computed(()=>stock.value.filter(i=>i.active))
 const check=computed(()=>checkBatch({mode:mode.value,rows:rows.value,items:create.value?props.items:stock.value,...common}))
@@ -167,7 +166,7 @@ defineExpose({open})
           <div class="smart-title"><MagicStick/><strong>智能识别</strong><span>输入一句话或粘贴多行</span></div>
           <div class="smart-line">
             <el-input v-model="text" type="textarea" resize="vertical" :autosize="{minRows:2,maxRows:5}" aria-label="物品描述"
-              :placeholder="'例如：'+example" @input="feedback=error=''" @keydown.ctrl.enter.prevent="recognize"/>
+              :placeholder="prompt" @input="feedback=error=''" @keydown.ctrl.enter.prevent="recognize"/>
             <el-button type="primary" :disabled="!text.trim()" @click="recognize">识别并填入</el-button>
           </div>
           <p v-if="feedback" class="smart-status" role="status">{{feedback}}</p>
@@ -285,6 +284,7 @@ defineExpose({open})
 .inventory-batch .smart-title {color:#144dbc;gap:7px;margin-bottom:10px}
 .inventory-batch .smart-title svg {width:19px;height:19px}
 .inventory-batch .smart-title span,.batch-heading>span {color:#566e8d;font-size:13px;font-weight:400}
+.inventory-batch .smart-line .el-textarea__inner::placeholder {color:#6b7280;opacity:1}
 .inventory-batch .smart-line .el-button {height:54px;padding-inline:20px}
 .inventory-batch .smart-status {margin:9px 0 0;color:#1653b3;font-size:13px}
 .batch-common,.batch-extra {display:grid;grid-template-columns:minmax(0,.8fr) repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
@@ -365,5 +365,8 @@ defineExpose({open})
   .batch-buttons .el-button {flex:1}
   .batch-sum {font-size:13px}
   .batch-extra .line-note {grid-column:1/-1}
+}
+@media(max-width:360px){
+  .inventory-batch .smart-line .el-textarea__inner {padding-inline:7px}
 }
 </style>
