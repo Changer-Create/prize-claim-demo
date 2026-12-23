@@ -37,7 +37,7 @@ function show(mode){
           <el-button :icon="Upload" @click="show('OUT')">出库</el-button>
           <el-button :icon="Download" @click="show('IN')">入库</el-button>
         </div>
-        <div class="measures">
+        <div class="measures" :class="{'large-totals':stats.some(s=>s[1]>=100000)}">
           <router-link v-for="[title,v,filter] in stats" :key="title" :to="{path:'/admin/inventory',query:filter?{mode:filter}:{}}">
             <strong :class="{long:String(v).length>5}">{{fmt(v)}}</strong><span>{{title}}</span>
           </router-link>
@@ -60,7 +60,7 @@ function show(mode){
             <span v-if="low.length"><b>{{low.length}}</b> 种物品需要补货</span>
             <span v-else>{{enabled.length?'目前无需补货':'暂无低库存提醒'}}</span>
           </router-link>
-          <router-link v-for="i in low.slice(0,3)" :key="i.id" class="alert-row" :to="'/admin/inventory?item='+i.id">
+          <router-link v-for="i in low.slice(0,3)" :key="i.id" class="alert-row" :class="{'wide-amount':i.threshold>=10000}" :to="'/admin/inventory?item='+i.id">
             <b :title="i.name">{{i.name}}</b>
             <i><span :style="{width:(i.available/Math.max(1,i.threshold))*100+'%'}"></span></i>
             <span>可用 <strong>{{fmt(i.available)}}</strong> / 预警值 {{fmt(i.threshold)}}</span>

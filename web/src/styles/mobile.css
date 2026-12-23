@@ -6,7 +6,7 @@
 .portal .scan-link {border:1px solid #a3c4ff;padding:8px 16px;border-radius:10px}
 .portal .scan-link:hover {background:#ebf4ff}
 .home-banner {position:relative;isolation:isolate;overflow:hidden;border-radius:24px;background:linear-gradient(105deg,#0548ed,#0338d9 45%,#061e84);color:#fff;padding:clamp(34px,4.64vw,65px) clamp(30px,5vw,60px);box-shadow:0 17px 35px -20px #0e50cc66}
-.home-banner:before {content:'';position:absolute;inset:0 -21% 0 23%;background:url('/stack.webp') center/cover no-repeat;mask-image:linear-gradient(90deg,transparent,#000 32%);z-index:-1}
+.home-banner:before {content:'';position:absolute;inset:0 -16% 0 23%;background:url('/stack.webp') center/cover no-repeat;mask-image:linear-gradient(90deg,transparent,#000 32%);z-index:-1}
 .home-banner h1 {font-size:clamp(32px,4.7vw,48px);letter-spacing:.01em}
 .home-banner p {font-size:clamp(15px,1.6vw,18px);margin:12px 0 34px;color:#dfedff}
 .enter-link {display:inline-flex;gap:12px;align-items:center;background:white;padding:13px 20px;border-radius:12px;color:#093ec6;font-size:17px;font-weight:600;box-shadow:0 5px 14px #00165b2b;transition:transform .16s}
@@ -100,7 +100,7 @@
   .portal .access {padding:0}
   .portal .scan-link {padding:6px 9px}
   .home-banner {border-radius:18px;padding:30px 20px}
-  .home-banner:before {inset:0 -22% 0 35%;mask-image:linear-gradient(90deg,transparent,#000 35%);background-size:auto 90%}
+  .home-banner:before {inset:0 -22% 0 35%;mask-image:linear-gradient(90deg,transparent,#000 35%),linear-gradient(0deg,transparent,black 14%,black 83%,transparent);mask-composite:intersect;background-size:auto min(94%,48vw)}
   .home-banner h1 {font-size:clamp(22px,6.45vw,31px)}
   .home-banner p {font-size:12px;margin:8px 0 24px;max-width:51%;line-height:1.8;text-wrap:balance}
   .enter-link {font-size:14px;gap:7px;padding:10px 12px;border-radius:10px}
@@ -132,4 +132,11 @@
   .batch-prize {gap:14px}
   .el-input__inner,.el-textarea__inner {font-size:16px}
   .mobile-flow .claim-group h3 {font-size:15px}
+}
+@media(max-width:360px){
+  .portal-option {gap:10px;padding-inline:12px}
+  .home-banner {padding-inline:15px}
+  .home-banner p {max-width:56%;text-wrap:normal}
+  .home-banner:before {inset:0 -26% 0 35%;background-size:auto 42vw}
+  .portal-option span {width:42px;height:42px}
 }

@@ -3,6 +3,7 @@ import { computed,ref } from 'vue'
 import { fmt } from '../domain.js'
 const props=defineProps({data:Array})
 const selected=ref(null)
+const axisFormat=new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1})
 const ceiling=computed(()=>{
   const max=Math.max(5,...props.data.flatMap(d=>[d.inbound,d.outbound]))
   const step=10**Math.floor(Math.log10(max/5))
@@ -22,7 +23,7 @@ const hasData=computed(()=>props.data.some(d=>d.inbound || d.outbound))
 </script>
 <template>
   <div class="chart" @mouseleave="selected=null">
-    <div class="chart-grid" aria-hidden="true"><div v-for="n in 6" :key="n"><span>{{fmt((6-n)*ceiling/5)}}</span></div></div>
+    <div class="chart-grid" aria-hidden="true"><div v-for="n in 6" :key="n"><span>{{axisFormat.format((6-n)*ceiling/5)}}</span></div></div>
     <svg v-if="hasData" viewBox="0 0 630 200" preserveAspectRatio="none" role="img" aria-label="最近七天实际入库和出库趋势">
       <defs>
         <linearGradient v-for="(key,i) in series" :id="key" :key="key" x1="0" y1="0" x2="0" y2="1">
