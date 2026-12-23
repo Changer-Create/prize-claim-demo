@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
-import { Download, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Download, Plus, Search, Upload, BottomLeft, TopRight } from '@element-plus/icons-vue'
 import { api,report } from '../api/client.js'
 import { useStock } from '../api/useStock.js'
 import { fmt,isLow,filterItems,when,stateName } from '../domain.js'
@@ -15,11 +15,26 @@ const categories=computed(()=>[...new Set(all.value.map(i=>i.category).filter(Bo
 const filtered=computed(()=>filterItems(all.value,filter))
 const page=ref(1),pageSize=20
 const rows=computed(()=>filtered.value.slice((page.value-1)*pageSize,page.value*pageSize))
+const selection=ref([])
+const selected=computed(()=>enabled.value.filter(i=>selection.value.includes(i.id)))
+const onPage=computed(()=>rows.value.filter(i=>i.active).map(i=>i.id))
+const checked=computed(()=>onPage.value.filter(id=>selection.value.includes(id)).length)
+function togglePage(add){
+  selection.value=add?[...new Set([...selection.value,...onPage.value])]:selection.value.filter(id=>!onPage.value.includes(id))
+}
+function toggleOne(id,add){
+  selection.value=add?[...selection.value,id]:selection.value.filter(n=>n!==id)
+}
+function saved(mode){
+  selection.value=[]
+  if(mode==='NEW')Object.assign(filter,{text:'',category:'',mode:''})
+  load()
+}
 const movement=ref(),form=reactive({}),editing=ref(false),busy=ref(false)
 const importing=ref(false),importRows=ref([]),importRequest=ref(''),upload=ref()
 const detail=ref(null),drawer=ref(false)
 const filters=[['','全部在用'],['low','低库存'],['reserved','有预留'],['prizes','可作奖品'],['regular','仅日常使用'],['inactive','已停用']]
-watch(filter,()=>{page.value=1})
+watch(filter,()=>{page.value=1;selection.value=[]})
 watch(filtered,v=>{page.value=Math.min(page.value,Math.ceil(v.length/pageSize)||1)})
 onMounted(()=>{
   if(route.query.new) openEditor()
@@ -28,6 +43,7 @@ onMounted(()=>{
   if(route.query.new || route.query.import || route.query.item) router.replace('/admin/inventory')
 })
 function openEditor(row) {
+  if(!row)return movement.value.open('NEW')
   Object.assign(form,{ id:null, revision:null, name:'',sku:'',category:'',unit:'件',location:'',note:'',
     opening:0,threshold:0,for_prize:false,active:true },row || {},{requestId:crypto.randomUUID()})
   editing.value=true
@@ -39,9 +55,8 @@ async function save(){
   try {
     busy.value=true
     const path='/inventory/items'
-    if(form.id) await api.put(path+'/'+form.id,form)
-    else await api.post(path,form)
-    ElMessage.success(form.id?'物品档案已更新':'物品已建档')
+    await api.put(path+'/'+form.id,form)
+    ElMessage.success('物品档案已更新')
     editing.value=false
     Object.assign(filter,{text:'',category:'',mode:form.active?'':'inactive'})
     await load()
@@ -93,7 +108,7 @@ function template() {
   <section>
     <div class="page-heading">
       <h1>物品库存</h1>
-      <div class="actions">
+      <div class="actions inventory-tools">
         <el-button :icon="Download" :disabled="!filtered.length" @click="exportInventory(filtered).catch(report)">导出</el-button>
         <el-button :icon="Upload" @click="openImport">批量导入</el-button>
         <el-button type="primary" :icon="Plus" @click="openEditor()">新增物品</el-button>
@@ -106,13 +121,25 @@ function template() {
         <el-select v-model="filter.mode" aria-label="筛选物品" placeholder="全部在用"><el-option v-for="[v,label] in filters" :key="v" :label="label" :value="v"/></el-select>
         <span>共 {{ filtered.length }} 种</span>
       </div>
+      <div v-if="filter.mode!=='inactive' && enabled.length" class="stock-selection">
+        <el-checkbox :model-value="!!onPage.length&&checked===onPage.length" :indeterminate="checked>0&&checked<onPage.length" :disabled="!onPage.length" @change="togglePage">本页全选</el-checkbox>
+        <span v-if="selected.length">已选 {{selected.length}} 种</span>
+        <el-button v-if="selected.length" link type="primary" @click="selection=[]">清空选择</el-button>
+        <div class="stock-batch-actions">
+          <el-button :icon="BottomLeft" @click="movement.open('IN',selected)">批量入库</el-button>
+          <el-button type="primary" plain :icon="TopRight" @click="movement.open('OUT',selected)">批量出库</el-button>
+        </div>
+      </div>
       <el-alert v-if="failed" type="error" :title="failed" :closable="false"/>
       <div v-else v-loading="loading" class="table-wrap stock-table">
         <table class="simple-table">
           <thead><tr><th>名称 / 编码</th><th>分类 / 位置</th><th>用途</th><th>实存</th><th>预留</th><th>可用</th><th>预警值</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="i in rows" :key="i.id">
-              <td><button class="name-link" @click="view(i.id)">{{i.name}}</button><small>{{i.sku}}</small></td>
+              <td><div class="stock-pick">
+                <el-checkbox v-if="i.active" :model-value="selection.includes(i.id)" :aria-label="'选择'+i.name" @change="toggleOne(i.id,$event)"/>
+                <div><button class="name-link" @click="view(i.id)">{{i.name}}</button><small>{{i.sku}}</small></div>
+              </div></td>
               <td>{{i.category||'未分类'}}<small>{{i.location||'未设位置'}}</small></td>
               <td><span class="chip" :class="i.active && i.for_prize?'plus':'neutral'">{{!i.active?'已停用':i.for_prize?'可作奖品':'日常使用'}}</span></td>
               <td>{{fmt(i.on_hand)}} {{i.unit}}</td><td>{{fmt(i.reserved)}}</td>
@@ -136,8 +163,8 @@ function template() {
       </div>
       <el-pagination v-if="filtered.length>pageSize" v-model:current-page="page" :page-size="pageSize" :total="filtered.length" layout="prev,pager,next"/>
     </div>
-    <StockMove ref="movement" :items="enabled" @saved="load"/>
-    <el-dialog v-model="editing" :title="form.id?'编辑物品':'新增物品'" width="560px" :close-on-click-modal="false" :show-close="!busy" destroy-on-close>
+    <StockMove ref="movement" :items="all" @saved="saved"/>
+    <el-dialog v-model="editing" title="编辑物品" width="560px" :close-on-click-modal="false" :show-close="!busy" destroy-on-close>
       <el-form label-position="top" @submit.prevent>
         <div class="form-row">
           <el-form-item label="物品名称" required><el-input v-model="form.name" maxlength="100" placeholder="不同规格请在名称中区分"/></el-form-item>
@@ -146,8 +173,7 @@ function template() {
           <el-form-item label="计量单位" required><el-input v-model="form.unit" maxlength="12" placeholder="件、套、个…"/></el-form-item>
           <el-form-item label="存放位置"><el-input v-model="form.location" maxlength="100" placeholder="库房、货架或柜号"/></el-form-item>
           <el-form-item label="低库存预警值"><el-input-number v-model="form.threshold" inputmode="numeric" controls-position="right"/></el-form-item>
-          <el-form-item v-if="!form.id" label="期初数量"><el-input-number v-model="form.opening" inputmode="numeric" controls-position="right"/></el-form-item>
-          <el-form-item v-else label="使用状态"><el-switch v-model="form.active" :disabled="form.on_hand>0" active-text="在用" inactive-text="停用"/></el-form-item>
+          <el-form-item label="使用状态"><el-switch v-model="form.active" :disabled="form.on_hand>0" active-text="在用" inactive-text="停用"/></el-form-item>
           <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>0" active-text="允许活动预留"/></el-form-item>
         </div>
         <el-form-item label="备注"><el-input v-model="form.note" type="textarea" :rows="2" maxlength="500" show-word-limit/></el-form-item>
@@ -187,3 +213,24 @@ function template() {
     </el-drawer>
   </section>
 </template>
+
+<style scoped>
+.stock-selection,.stock-batch-actions,.stock-pick {display:flex;align-items:center;gap:12px}
+.stock-selection {flex-wrap:wrap;margin:0 0 13px;gap:7px 14px;font-size:14px;color:var(--muted)}
+.stock-selection .el-checkbox,.stock-pick .el-checkbox {margin:0}
+.stock-batch-actions {margin-left:auto;gap:9px}
+.stock-pick>div {min-width:0;overflow-wrap:anywhere}
+.stock-pick .name-link {text-align:left}
+@media(max-width:620px){
+  .stock-selection {gap:5px 9px}
+  .stock-selection .el-checkbox {font-size:13px}
+  .stock-pick {gap:8px}
+  .stock-batch-actions {gap:6px}
+  .stock-batch-actions .el-button:not(.is-link) {padding-inline:9px}
+}
+@media(max-width:370px){
+  .stock-batch-actions,.inventory-tools {width:100%;justify-content:space-between}
+  .stock-batch-actions .el-button {flex:1}
+  .inventory-tools .el-button:not(.is-link) {padding-inline:6px}
+}
+</style>
