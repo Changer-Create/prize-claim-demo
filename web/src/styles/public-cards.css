@@ -1,0 +1,67 @@
+.public-cards .query-main {padding-bottom:calc(36px + env(safe-area-inset-bottom))}
+.public-cards .query-intro h1 {text-wrap:balance}
+.query-intro.compact {display:flex;align-items:center;gap:14px;text-align:left}
+.compact .mascot {flex:none;margin:0}
+.public-cards .compact h1 {margin:0 0 4px;font-size:22px}
+.compact p {font-size:14px}
+.window {display:flex;align-items:center;justify-content:center;gap:3px 14px;flex-wrap:wrap;margin:14px 0 20px;font-size:13px;color:#475f80}
+.window span {white-space:nowrap}
+.window small {font-size:12px;color:var(--muted)}
+.public-cards .query-form {margin-top:22px}
+.query-form :deep(.el-input__wrapper) {min-height:46px}
+.query-form .el-button {height:46px;font-size:16px;font-weight:600}
+.query-form small,.confirm-note {color:var(--muted);font-size:13px;line-height:1.65}
+.confirm-note {margin-top:8px}
+.public-cards .full-action {margin-top:18px;min-height:44px}
+.feedback {margin-top:12px;color:#945307;font-size:14px;line-height:1.65}
+.feedback[role=status] {color:#445e81}
+.feedback .el-button {min-height:36px}
+.batch-list {margin-top:22px;padding:0 18px}
+.batch-list button,.card-heading,.list-tools {display:flex;align-items:center;gap:12px}
+.batch-list button {width:100%;text-align:left;padding:18px 0}
+.batch-list button + button {border-top:1px solid var(--line)}
+.batch-list button:hover strong,.batch-list button:focus-visible strong {color:var(--primary)}
+.batch-list button>:last-child {margin-left:auto;flex:none;color:var(--primary);font-size:14px}
+.batch-list strong {font-size:17px}
+.batch-list small,.card-heading p,.card-state time {display:block;font-size:13px;margin-top:4px;color:var(--muted)}
+.batch-list .feedback {margin:0;padding-bottom:16px}
+.card-icon {display:grid;place-items:center;flex:none;width:44px;height:44px;color:var(--primary);background:var(--red-soft);border-radius:13px}
+.card-icon svg {width:24px;height:24px}
+.list-tools {justify-content:space-between;font-size:13px;color:var(--muted);min-height:40px;margin:12px 0 6px}
+.list-tools .el-button {min-height:40px}
+.jd-card {padding:20px;margin-bottom:14px;box-shadow:0 7px 28px #1854ba0a}
+.card-heading h2 {font-size:17px}
+.card-heading b {font-size:15px;letter-spacing:.05em;color:var(--navy)}
+.card-state {margin-left:auto;text-align:right}
+.card-state time {font-size:12px}
+.chip {font-size:13px;font-weight:600;background:#edf3fb;color:#516584}
+.chip.VIEWED {background:var(--red-soft);color:#134fc6}
+.chip.CONFIRMED {background:#def8f0;color:#006d57}
+.card-actions {display:flex;gap:10px;margin-top:16px}
+.card-actions .el-button {flex:1;min-width:0;min-height:44px;margin:0;font-size:15px}
+.secret {margin-top:16px;border-block:1px solid var(--line);scroll-margin-block:24px}
+.secret-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:6px 0}
+.secret-row + .secret-row {border-top:1px dashed var(--line)}
+.secret-row>span,.secret p {font-size:13px;color:var(--muted)}
+.secret-row code {font:600 16px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+.secret-row .el-button {min-height:40px}
+.secret p {padding-bottom:10px}
+@media (max-width:620px) {
+  .public-cards .query-main {padding-top:22px}
+  .compact .mascot {width:60px;height:60px}
+  .public-cards .compact h1 {font-size:20px}
+  .compact p {font-size:13px}
+  .window {column-gap:10px}
+  .window span {font-size:12px}
+  .jd-card {padding:17px}
+  .card-heading {gap:10px}
+  .secret-row {gap:9px}
+}
+@media (max-width:360px) {
+  .card-heading .card-icon {display:none}
+  .jd-card {padding:14px}
+  .card-actions .el-button {font-size:14px}
+}
+@media print {
+  .secret,.query-form {display:none}
+}

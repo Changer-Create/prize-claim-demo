@@ -8,6 +8,7 @@ import { testClaimVerification } from './verification-db.mjs'
 import { testInventoryBatches } from './inventory-batch-db.mjs'
 import { testShop } from './shop-db.mjs'
 import { testMailing } from './mailing-db.mjs'
+import { testCards, seedOldCards } from './cards-db.mjs'
 
 const fixture = process.env.AWARD_BASELINE_SQL
 if (!fixture) throw new Error('Set AWARD_BASELINE_SQL to the local schema-only award_cloud V2 migration bundle')
@@ -348,13 +349,7 @@ async function verify() {
     (select sum(r.quantity) from award_cloud.records r join award_cloud.activities a on a.id=r.activity_id
        where r.item_id=i.id and r.status='WAITING' and a.status<>'ENDED'),0)`)
   assert.equal(sums.rowCount,0)
-  const card=await post('/cards/batches',{name:'测试批次',rows:[{...person,cardNumber:randomUUID(),cardPassword:randomUUID()}]})
-  const qr=await get('/cards/batches/'+card.id+'/qr')
-  assert.equal((await call('','GET','/cards/public/default')).ready,true)
-  const query=await call('','POST','/cards/public/'+qr.token+'/query',person)
-  assert.equal(query.cards.length,1)
-  assert.equal((await get('/inventory/overview')).cards.viewed,1)
-  assert.equal(Number((await owner.query('select count(*) from award_cloud.card_query_logs')).rows[0].count),1)
+  await testCards({get,post,rpc,owner,staffCall,call,admin,race})
   await del('/users/'+staffUser.id)
   await staffCall('GET',ticket,{},401)
   await post('/auth/logout',{})
@@ -371,7 +366,10 @@ try {
   await owner.query('create schema extensions; create extension pgcrypto with schema extensions;')
   await owner.query(previous)
   await owner.query('begin')
-  for (const sql of upgrades) await owner.query(sql)
+  for (const sql of upgrades) {
+    if(sql.includes('create function award_cloud.card_tag(')) await seedOldCards(owner)
+    await owner.query(sql)
+  }
   await owner.query('commit')
   await verify()
 } finally {

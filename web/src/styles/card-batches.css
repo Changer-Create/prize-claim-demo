@@ -1,0 +1,110 @@
+.jd-toolbar,.jd-identity,.jd-batch header,.jd-batch footer,.jd-window,.jd-progress,.jd-chart dt,.jd-ratio {
+  display:flex;align-items:center
+}
+.jd-toolbar {gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.jd-toolbar .el-input {width:min(290px,100%)}
+.jd-toolbar .el-select {width:150px}
+.jd-toolbar>span,.jd-footnote,.jd-identity p,.jd-window small,.jd-caption,.jd-preview small,.jd-errors small {
+  color:var(--muted);font-size:13px
+}
+.jd-toolbar>.el-button {margin-left:auto}
+.jd-list {display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr);min-height:100px}
+.jd-batch {min-width:0;overflow:hidden;border:1px solid #dfebfb}
+.jd-batch header {gap:18px;justify-content:space-between;flex-wrap:wrap;padding:24px 26px 18px}
+.jd-identity {gap:14px;min-width:0;flex:1 1 330px}
+.jd-identity>div {min-width:0}
+.jd-identity h2 {font-size:19px;font-weight:650;overflow-wrap:anywhere}
+.jd-identity p {margin-top:4px}
+.jd-identity .chip {flex:none;white-space:nowrap;align-self:flex-start}
+.jd-identity .scheduled {color:#194ebd;background:#e9f1ff}
+.jd-symbol {background:#e9f2ff;color:var(--primary);width:47px;height:47px;display:grid;place-items:center;flex:none;border-radius:14px}
+.jd-symbol svg {width:26px}
+.jd-window {font-size:14px;gap:9px;color:#31496e}
+.jd-window svg {width:18px;color:#6586ba;flex:none}
+.jd-window small {display:block;font-size:12px;margin-top:2px}
+.jd-progress {background:linear-gradient(105deg,#f1f6ff,#f6faff);margin:0 26px 18px;border-radius:14px;padding:20px 0;gap:4%}
+.jd-ratio {flex:none;width:18%;flex-direction:column;color:var(--muted);font-size:13px;border-right:1px solid #d9e6f7}
+.jd-ratio strong {color:#154fc3;font-size:32px;font-weight:690;line-height:1.25;margin-bottom:6px}
+.jd-ratio small {font-size:19px;font-weight:600}
+.jd-chart {flex:1;min-width:0;margin-right:4%}
+.jd-chart dl {display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.jd-chart dl>div {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.jd-chart dt {gap:7px;font-size:13px;color:#415679}
+.jd-chart dt i {width:8px;height:8px;border-radius:50%;flex:none}
+.jd-chart dd {font-weight:650;font-size:19px}
+.jd-meter {display:flex;height:9px;border-radius:5px;overflow:hidden;background:#e0ebfc;margin-bottom:13px}
+.jd-history {font-size:13px;color:var(--muted);margin:-3px 26px 16px}
+.jd-batch footer {gap:12px;flex-wrap:wrap;padding:16px 26px;border-top:1px solid var(--line)}
+.jd-batch footer .jd-action {font-size:14px;padding:6px;color:#2256b3}
+.jd-batch footer .jd-action:hover {text-decoration:underline}
+.jd-batch footer .pause {color:#b34d34}
+.jd-batch footer .jd-export {margin-left:auto}
+.jd-footnote {margin-top:16px}
+.jd-upload input[type=file] {min-width:0;width:100%;font-size:14px;line-height:1.5}
+.jd-upload input::file-selector-button {background:#edf4ff;border:0;color:#1458d7;font:inherit;cursor:pointer;padding:8px 13px;border-radius:8px;margin-right:12px}
+.jd-upload .el-form {margin:20px 0 12px}
+.jd-upload .el-form-item {margin-bottom:14px}
+.jd-caption {line-height:1.65}
+.jd-errors,.jd-preview,.jd-confirm {border-radius:10px;padding:14px 16px;margin-top:14px;font-size:14px}
+.jd-errors {background:#fff2f1;color:#9e282e}
+.jd-error {font-size:14px;color:#b92532;margin-top:12px}
+.jd-errors ul {max-height:190px;overflow:auto;padding-left:18px;margin:10px 0 0;line-height:1.7}
+.jd-preview,.jd-confirm {background:#f2f7ff;color:#1951b2}
+.jd-preview small,.jd-errors small {display:block;margin:5px 0}
+.jd-preview .table-wrap {max-height:218px;margin-top:10px}
+.jd-preview .simple-table {background:white}
+.jd-preview .simple-table td,.jd-preview .simple-table th {padding:7px 10px}
+.jd-settings label {display:block;margin:0 0 16px;color:#283e61;font-weight:600;font-size:14px}
+.jd-settings input[type=datetime-local],.jd-settings .el-input {margin-top:6px}
+.jd-settings input[type=datetime-local] {
+  color:#1e375c;background:#fff;width:100%;min-width:0;max-width:100%;min-height:40px;padding:7px 12px;display:block;
+  border:1px solid #d6e1f2;border-radius:9px;font-size:15px;font-weight:400
+}
+.jd-qr {text-align:center;overflow-wrap:anywhere}
+.jd-qr h3 {margin-bottom:8px}
+.jd-qr img {display:block;width:min(100%,290px);margin:14px auto}
+.jd-qr a {display:inline-block;color:var(--primary);margin:17px auto 0}
+.jd-logs .el-pagination {display:flex;justify-content:flex-end;margin-top:16px}
+.jd-logs .filters {display:flex;flex-wrap:wrap;gap:10px}
+.jd-logs .filters>.el-select {width:185px}
+@media(max-width:1200px) {
+  .jd-chart dl>div {align-items:flex-start;flex-direction:column;gap:2px}
+  .jd-chart dd {margin-left:15px}
+}
+@media(max-width:760px) {
+  .jd-toolbar .el-input {flex:1 1 48%;min-width:130px}
+  .jd-toolbar .el-select {flex:0 1 40%;min-width:108px}
+  .jd-toolbar {gap:10px;margin-bottom:12px}
+  .jd-batch header {padding:17px 16px 14px;gap:12px}
+  .jd-identity {gap:10px}
+  .jd-symbol {width:38px;height:38px;border-radius:10px}
+  .jd-symbol svg {width:22px}
+  .jd-identity h2 {font-size:17px}
+  .jd-window {font-size:12px}
+  .jd-window small {display:inline;margin-left:6px}
+  .jd-progress {padding:13px 15px;margin:0 15px 15px;display:block}
+  .jd-ratio {flex-direction:row-reverse;justify-content:space-between;width:auto;border:0;margin-bottom:9px}
+  .jd-ratio strong {font-size:23px;margin:0}
+  .jd-ratio small {font-size:15px}
+  .jd-chart {margin:0}
+  .jd-chart dl {grid-template-columns:repeat(2,1fr);gap:6px 16px}
+  .jd-chart dl>div {flex-direction:row;align-items:center;justify-content:space-between}
+  .jd-chart dt {font-size:12px;gap:5px}
+  .jd-chart dd {font-size:16px;margin:0}
+  .jd-history {margin:0 16px 12px;font-size:12px}
+  .jd-batch footer {padding:13px 15px;display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jd-batch footer .jd-export {width:100%;margin:0}
+  .jd-batch footer .jd-export:nth-child(odd) {grid-column:1/-1}
+  .jd-admin .actions {gap:7px}
+  .jd-admin .actions .el-button {padding:7px 9px}
+  .jd-admin .actions .el-icon {display:none}
+  .jd-admin .actions .el-button span {margin:0}
+  .jd-logs .filters>.el-select {width:100%;flex:1 1 43%;min-width:115px}
+  .jd-logs .filters>.el-input {width:100%}
+}
+@media(max-width:380px) {
+  .jd-chart dl {gap:7px}
+  .jd-batch footer .jd-export .el-icon {display:none}
+  .jd-chart dl>div {flex-direction:column;align-items:flex-start}
+  .jd-chart dd {margin-left:14px}
+}

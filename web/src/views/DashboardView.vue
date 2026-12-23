@@ -67,7 +67,7 @@ function show(mode){
           <div v-if="!unavailable.length" class="overview-links">
             <router-link to="/admin/activities">进行中活动<b>{{data.events}} 场</b></router-link>
             <router-link to="/admin/stocks">未结束活动待领<b>{{data.waiting}} 条</b></router-link>
-            <router-link to="/admin/cards">京东卡已查看<b>{{data.cards.viewed}} / {{data.cards.total}} 张</b></router-link>
+            <router-link to="/admin/cards">京东卡已查询<b>{{data.cards.viewed}} / {{data.cards.total}} 张</b></router-link>
           </div>
         </div>
       </div>

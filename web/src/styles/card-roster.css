@@ -1,0 +1,98 @@
+.el-drawer.card-roster {
+  --el-drawer-padding-primary: 24px;
+  max-width: 1120px;
+  font-size: 14px;
+}
+.card-roster .el-drawer__header {margin: 0}
+.card-roster .el-drawer__title {font-size: 20px; font-weight: 650}
+.card-roster .el-drawer__body {display: flex; flex-direction: column; gap: 14px; padding-block: 16px 0}
+.card-roster .el-drawer__body > :not(.roster-list) {flex: none}
+.card-roster .el-drawer__footer {padding-block: 14px max(14px, env(safe-area-inset-bottom))}
+.roster-head, .roster-pages {display: flex; align-items: center; justify-content: space-between; gap: 12px}
+.roster-batch {min-width: 0; overflow-wrap: anywhere}
+.roster-batch p {margin-top: 5px; color: var(--muted)}
+.roster-batch b {color: var(--navy)}
+.roster-exports {display: flex; flex-wrap: wrap; gap: 6px 8px; justify-content: flex-end; flex: 0 0 380px}
+.roster-exports small {flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted)}
+.roster-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 28px;
+  padding: 12px 16px;
+  background: var(--surface);
+  color: #38557a;
+  border-radius: 10px;
+}
+.roster-summary strong, .roster-summary b {color: #1248ab; font-size: 16px}
+.roster-filters {display: grid; align-items: center; gap: 10px; grid-template-columns: minmax(0, 300px) 156px auto auto; justify-content: start}
+.roster-filters .el-input, .roster-filters .el-select__wrapper {min-height: 37px}
+.roster-filters .name-link {color: var(--primary); font-size: 13px; white-space: nowrap}
+.roster-help {color: var(--muted); font-size: 13px; line-height: 1.7}
+.roster-help summary {color: #355b94; cursor: pointer; width: fit-content}
+.roster-help p {margin-top: 4px}
+.roster-list {flex: 1 0 220px; position: relative; min-height: 180px}
+.roster-list .simple-table {table-layout: fixed; font-size: 14px}
+.roster-list th {position: sticky; top: 0; z-index: 1}
+.roster-list th:nth-child(2) {width: 130px}
+.roster-list th:nth-child(3) {width: 100px}
+.roster-list th:nth-child(n+4):nth-child(-n+6) {width: 16%}
+.roster-list th:last-child {width: 90px}
+.roster-list .simple-table :is(th,td) {padding: 11px 9px; white-space: normal; overflow-wrap: anywhere}
+.roster-person span {display: block; color: #42597a; font-size: 13px}
+.roster-status .queried {color: #134eb4; background: #e5f0ff}
+.roster-list .roster-status small {color: #905211}
+.roster-list .row-actions, .roster-list th:last-child {text-align: center}
+.roster-pages {color: var(--muted); font-size: 13px}
+.roster-pages .el-pagination {margin: 0}
+.roster-editor .el-dialog__body {overflow-wrap: anywhere}
+.roster-target b {color: var(--primary)}
+.roster-compare {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 14px 0 18px;
+}
+.roster-compare dt {color: var(--muted)}
+.roster-compare dd + dt, .roster-compare dd + dt + dd {color: #1248ab}
+
+@media (max-width: 940px) {
+  .el-drawer.card-roster {--el-drawer-padding-primary: 16px}
+  .roster-list .simple-table :is(th,td) {padding-inline: 6px}
+  .roster-list th:nth-child(2) {width: 116px}
+  .roster-list th:nth-child(3) {width: 86px}
+  .roster-list th:last-child {width: 76px}
+  .roster-pages .el-pagination__jump {display: none}
+}
+@media (max-width: 760px), (max-height: 620px) {
+  /* 手机和横屏小窗口只滚动抽屉正文，分页始终可用。 */
+  .roster-list.table-wrap {flex: none; overflow: visible}
+}
+@media (max-width: 760px) {
+  .card-roster .el-drawer__body {gap: 12px}
+  .roster-head {display: block}
+  .roster-exports {margin-top: 12px; justify-content: flex-start}
+  .roster-exports small {text-align: left}
+  .roster-summary {display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; padding: 10px 12px; font-size: 13px}
+  .roster-summary strong, .roster-summary b {font-size: 14px}
+  .roster-filters {grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px}
+  .roster-filters .el-input {grid-column: 1/-1}
+  .roster-list .mobile-rows tr {grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px; padding-block: 14px}
+  .roster-list .mobile-rows td {padding: 0}
+  .roster-list .mobile-rows .roster-person {grid-column: 1}
+  .roster-list .roster-status {text-align: right; align-self: start}
+  .roster-list .mobile-rows td[data-label] {grid-column: 1/-1; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px}
+  .roster-list .mobile-rows td[data-label]::before {margin: 0}
+  .roster-list .mobile-rows td.roster-suffix {grid-column: 1; justify-content: flex-start; flex-wrap: wrap}
+  .roster-list .mobile-rows .row-actions {grid-column: 2; grid-row: 2; justify-content: flex-end; min-height: 34px}
+  .roster-pages .el-pagination__sizes {display: none}
+  .roster-pages {justify-content: center; flex-wrap: wrap; gap: 4px 12px}
+  .card-roster .el-drawer__footer {border-top: 1px solid var(--line); padding-block: 8px max(8px, env(safe-area-inset-bottom))}
+}
+@media (max-width: 380px) {
+  .roster-exports .el-button:not(.is-link,.is-text) {padding-inline: 8px}
+  .roster-pages .el-pager li {min-width: 28px}
+}

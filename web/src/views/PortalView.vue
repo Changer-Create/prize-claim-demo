@@ -22,7 +22,7 @@ import { signedIn, user } from '../api/client.js'
       </div>
       <div class="employee-options">
         <router-link class="portal-option" to="/global-claim"><span><Present/></span><div><h3>实物奖品查询</h3><p>本人领取或同部门一键代领</p></div><ArrowRight/></router-link>
-        <router-link class="portal-option" to="/cards"><span><CreditCard/></span><div><h3>京东卡领取</h3><p>凭姓名和工号查看卡号与卡密</p></div><ArrowRight/></router-link>
+        <router-link class="portal-option" to="/cards"><span><CreditCard/></span><div><h3>京东卡领取</h3><p>按批次查询，逐张查看卡密并确认领取</p></div><ArrowRight/></router-link>
       </div>
     </main>
   </div>
