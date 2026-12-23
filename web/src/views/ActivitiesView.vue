@@ -2,10 +2,12 @@
 import { inject,reactive,ref } from 'vue'
 import { api,downloadApi,report } from '../api/client.js'
 import { stateName } from '../domain.js'
+import PosterShare from '../components/PosterShare.vue'
 import { Plus } from '@element-plus/icons-vue'
 const {activities,activityBusy,loadActivities,goEvent}=inject('events')
 const dialog=ref(false),form=reactive({}),editing=ref(),busy=ref(false)
 const qrDialog=ref(false),qr=ref(),picker=ref()
+let qrRequest=0
 function open(row) {
   editing.value=row?.id
   Object.assign(form,{
@@ -42,16 +44,13 @@ async function remove(row){
   } catch(e){report(e)}
 }
 async function showQr(row) {
+  const current=++qrRequest
   qrDialog.value=true
   qr.value=null
   try{
     const {data}=await api.get(row?'/activities/'+row.id+'/qrcode':'/global-claim/qrcode')
-    qr.value=data
-  } catch(e){qrDialog.value=false;report(e)}
-}
-async function copyLink(){
-  try {await navigator.clipboard.writeText(qr.value.url);ElMessage.success('已复制领取链接')}
-  catch{ElMessage.warning('请长按或选中链接手动复制')}
+    if(current===qrRequest) qr.value={data,activity:row}
+  } catch(e){if(current===qrRequest){qrDialog.value=false;report(e)}}
 }
 async function importPack(event) {
   const file=event.target.files?.[0]
@@ -118,13 +117,9 @@ async function importPack(event) {
       </el-form>
       <template #footer><el-button @click="dialog=false">取消</el-button><el-button type="primary" :loading="busy" @click="save">保存</el-button></template>
     </el-dialog>
-    <el-dialog v-model="qrDialog" title="领取二维码" width="460px">
-      <div v-loading="!qr" class="qr-content">
-        <template v-if="qr">
-          <h3>{{qr.activityName||qr.title}}</h3><img :src="qr.qrDataUrl" alt="领取二维码"/>
-          <el-input readonly :model-value="qr.url"><template #append><el-button @click="copyLink">复制链接</el-button></template></el-input>
-          <a :href="qr.qrDataUrl" download="领取二维码.png">下载二维码</a>
-        </template>
+    <el-dialog v-model="qrDialog" title="分享领奖二维码" width="836px" top="5vh" destroy-on-close>
+      <div v-loading="!qr" style="min-height:220px">
+        <PosterShare v-if="qr" :qr="qr.data" :activity="qr.activity"/>
       </div>
     </el-dialog>
   </section>
