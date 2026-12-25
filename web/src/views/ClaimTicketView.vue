@@ -2,8 +2,9 @@
 import { Present } from '@element-plus/icons-vue'
 import { when } from '../domain.js'
 import { useTicket } from '../api/useTicket.js'
+import TicketPickup from '../components/TicketPickup.vue'
 import TicketStatus from '../components/TicketStatus.vue'
-const {ticket:record,failure,checking,refresh,invalid,reselect}=useTicket('/public/claim')
+const {ticket:record,failure,checking,refresh,invalid,reselect,pickup}=useTicket('/public/claim')
 </script>
 <template>
   <div class="mobile-flow ticket-page">
@@ -19,12 +20,13 @@ const {ticket:record,failure,checking,refresh,invalid,reselect}=useTicket('/publ
         <h1>请向工作人员展示领取码</h1>
         <p>二维码仅用于现场核销，请勿转发给他人</p>
         <div class="qr-frame"><img :src="record.qrDataUrl" alt="领取二维码"/></div>
+        <TicketPickup :pickup="pickup" :checking="checking" @refresh="refresh"/>
         <article>
           <div><small>中奖员工</small><b>{{record.employee_name}} · {{record.employee_no}}</b></div>
           <div><small>中奖奖品</small><b>{{record.prize_name}} × {{record.quantity}} {{record.unit}}</b></div>
         </article>
-        <div class="ticket-actions"><el-button :loading="checking" @click="refresh">刷新领取状态</el-button></div>
       </template>
+      <TicketPickup v-if="record.status==='CLAIMED'" :pickup="pickup" :checking="checking" done/>
     </main>
     <TicketStatus v-else :failure="failure" :invalid="invalid" @refresh="refresh" @reselect="reselect"/>
   </div>

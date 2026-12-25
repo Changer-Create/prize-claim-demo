@@ -28,7 +28,7 @@ const matching=computed(()=>{
 function confirm(){
   const quantity=batch.value.records.reduce((sum,item)=>sum+item.quantity,0)
   const dept=batch.value.pickup_department
-  const text='确认向 '+(dept?dept+' · ':'')+batch.value.receiver_name+' 一次发放 '+groups.value.length+' 人共 '+quantity+' 件奖品吗？核销后不可撤销。'
+  const text='确认向 '+(dept?dept+' · ':'')+batch.value.receiver_name+' 一次发放 '+groups.value.length+' 人共 '+quantity+' 件奖品吗？如有误请联系管理员撤销核销。'
   return verify({text,title:'确认全部发放'},{remark:remark.value})
 }
 </script>

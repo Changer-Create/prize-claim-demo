@@ -60,14 +60,14 @@ function show(mode){
             <span v-if="unavailable.length"><b>{{unavailable.length}}</b> 种物品暂无可用库存</span>
             <span v-else>{{enabled.length?'在用物品均可出库':'尚未建立物品档案'}}</span>
           </router-link>
-          <router-link v-for="i in unavailable.slice(0,3)" :key="i.id" class="alert-row" :to="'/admin/inventory?item='+i.id">
+          <router-link v-for="i in unavailable.slice(0,data.waiting_people?2:3)" :key="i.id" class="alert-row" :to="'/admin/inventory?item='+i.id">
             <b :title="i.name">{{i.name}}</b>
             <span>{{i.on_hand?'已全部预留':'实存为零'}}</span>
           </router-link>
-          <div v-if="!unavailable.length" class="overview-links">
-            <router-link to="/admin/activities">进行中活动<b>{{data.events}} 场</b></router-link>
-            <router-link to="/admin/stocks">未结束活动待领<b>{{data.waiting}} 条</b></router-link>
-            <router-link to="/admin/cards">京东卡已查询<b>{{data.cards.viewed}} / {{data.cards.total}} 张</b></router-link>
+          <div v-if="!unavailable.length || data.waiting_people" class="overview-links">
+            <router-link v-if="!unavailable.length" to="/admin/activities">进行中活动<b>{{data.events}} 场</b></router-link>
+            <router-link to="/admin/activities">未结束活动待领<b>{{data.waiting_people}} 人 · {{data.waiting_quantity}} 件</b></router-link>
+            <router-link v-if="!unavailable.length" to="/admin/cards">京东卡已查询<b>{{data.cards.viewed}} / {{data.cards.total}} 张</b></router-link>
           </div>
         </div>
       </div>

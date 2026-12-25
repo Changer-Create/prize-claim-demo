@@ -26,12 +26,15 @@ const groups=computed(()=>[{employeeName:form.employeeName,employeeNo:form.emplo
 const receiver=()=>({receiverName:form.employeeName,receiverEmployeeNo:form.employeeNo,activityToken:token})
 const prefix=global?'/public/global-':'/public/'
 const emptyPerson=()=>({employeeName:'',employeeNo:''})
-const resumePickup=ref(false),outdated=ref(false)
+const resumePickup=ref(false),outdated=ref(false),continuing=ref('')
+const ticketAccess=()=>({department:pickupOptions.value.length>0,manual:found.value && canProxy.value && open.value})
 onMounted(async()=>{
   const context=takeClaimContext(route.path)
   if(context) Object.assign(form,{employeeName:context.employeeName,employeeNo:context.employeeNo})
   await loadActivity()
   if(!context || !open.value) return
+  if(context.continuing) continuing.value=context.manual?'manual':context.department?'department':'verify'
+  if(!form.employeeName || !form.employeeNo) return
   resumePickup.value=context.department && departmentOpen.value
   await query(resumePickup.value)
   if(!picking.value) resumePickup.value=false
@@ -57,17 +60,26 @@ async function query(wantsPickup=false) {
     outdated.value=false
     pickupOptions.value=data.pickupOptions || []
     globalManual.value=data.canRelaxedProxy===true
-    if(wantsPickup && !pickupOptions.value.length){
+    if(wantsPickup && !continuing.value && !pickupOptions.value.length){
       pickupHint.value='暂时无法代领。请核对姓名、工号，并确认本场已开放部门代领且名单已填写部门。'
       return
     }
-    picking.value=wantsPickup
-    if(wantsPickup) window.scrollTo(0,0)
     rows.value=data.records
     found.value=data.employeeExists
     if(!global) ev.value=data.activity
     proxyPeople.value=[]
     searched.value=true
+    const next=continuing.value
+    const department=pickupOptions.value.length>0 && departmentOpen.value
+    const manual=found.value && canProxy.value && open.value
+    continuing.value=''
+    if(next==='manual' && manual) addPeople()
+    else if((wantsPickup || next==='verify' || next==='department') && department) {
+      resumePickup.value=Boolean(next) || resumePickup.value
+      picking.value=true
+    }else if(next==='verify' && manual) addPeople()
+    else if(next) pickupHint.value='当前无法代领，请核对本人信息或联系现场工作人员。'
+    window.scrollTo(0,0)
   }catch(e){await reportPrizeQuery(e)}finally{busy.value=false}
 }
 function addPeople(){
@@ -91,17 +103,18 @@ async function submitBatch(){
   if(busy.value || !all.value.length) return
   busy.value=true
   try{
-    await ElMessageBox.confirm('合计 '+all.value.length+' 条、'+amount.value+' 件奖品，含 '+proxyPeople.value.length+' 位代领对象。'+(self.value?'请确认已实际收到全部奖品，签收后不可撤销。':'请向现场工作人员展示生成的二维码。'),self.value?'确认签收':'生成统一二维码',{confirmButtonText:self.value?'确认签收全部':'生成二维码',cancelButtonText:'返回核对'})
+    await ElMessageBox.confirm('合计 '+all.value.length+' 条、'+amount.value+' 件奖品，含 '+proxyPeople.value.length+' 位代领对象。'+(self.value?'请确认已实际收到全部奖品，如需更正，请联系管理员。':'请向现场工作人员展示生成的二维码。'),self.value?'确认签收':'生成统一二维码',{confirmButtonText:self.value?'确认签收全部':'生成二维码',cancelButtonText:'返回核对'})
     const {data}=await api.post(prefix+'claim-batches',{...receiver(),recordIds:all.value.map(r=>r.id),
       recordRevisions:Object.fromEntries(all.value.map(r=>[r.id,r.claim_revision])),claimMode:ev.value?.claim_mode,
       proxyPeople:proxyPeople.value.map(p=>({employeeName:p.employeeName,employeeNo:p.employeeNo}))})
-    await router.push(ticketRoute('/batch/'+data.batchToken,form))
+    await router.push(ticketRoute('/batch/'+data.batchToken,form,undefined,ticketAccess()))
   } catch(e){
     if(e.response?.status===409) outdated.value=true
     report(e)
   }finally{busy.value=false}
 }
 function reset(){
+  continuing.value=''
   pickupOptions.value=[];picking.value=false;pickupHint.value='';outdated.value=false;resumePickup.value=false
   rows.value=[];proxyPeople.value=[];searched.value=false;found.value=false
 }
@@ -128,21 +141,24 @@ function reset(){
           <el-tag v-if="ev && !open" type="info">{{stateName[ev.status]}}</el-tag>
         </div>
         <form class="query-form" @submit.prevent="query()">
+          <p v-if="continuing" class="pickup-hint">请先核对本人的姓名和工号，再选择要代领的奖品。</p>
           <label for="employee">姓名</label><el-input id="employee" v-model.trim="form.employeeName" :disabled="busy" @input="pickupHint=''" maxlength="100" size="large" placeholder="请输入真实姓名" :prefix-icon="User" autocomplete="off"/>
           <label for="number">工号</label><el-input id="number" v-model.trim="form.employeeNo" :disabled="busy" @input="pickupHint=''" maxlength="80" size="large" placeholder="请输入员工工号" autocomplete="off"/>
-          <el-button type="primary" size="large" :loading="busy" :disabled="!global && !ev" native-type="submit" :icon="Search">查询我的奖品</el-button>
-          <PickupAction v-if="departmentOpen" :disabled="busy" @open="query(true)"/>
+          <el-button type="primary" size="large" :loading="busy" :disabled="!global && !ev" native-type="submit" :icon="Search">{{continuing?'验证后继续代领':'查询我的奖品'}}</el-button>
+          <PickupAction v-if="departmentOpen && !continuing" :disabled="busy" @open="query(true)"/>
           <p v-if="pickupHint" class="pickup-hint" role="alert">{{pickupHint}}</p>
         </form>
       </template>
       <template v-else>
+        <p v-if="pickupHint" class="pickup-hint" role="alert">{{pickupHint}}</p>
         <div v-if="!found && !pickupOptions.length" class="no-results"><img class="mascot" src="/stickers/check.webp" width="108" height="108" alt=""/>暂无中奖记录，请核对姓名和工号</div>
         <template v-else>
           <div class="result-heading">
             <h1>{{form.employeeName}}，待领 {{amount}} 件</h1>
-            <p>{{!open?'活动未开放，仅供查看':!amount && pickupOptions.length?'本人暂无待领奖品':self?'实际领取后请确认签收':'请在领取现场展示二维码'}}</p>
+            <p>{{!open?'活动未开放，仅供查看':!amount?'本人暂无待领奖品':self?'实际领取后请确认签收':'请在领取现场展示二维码'}}</p>
           </div>
-          <PickupAction v-if="pickupOptions.length" :disabled="busy" @open="picking=true"/>
+          <PickupAction v-if="pickupOptions.length" :disabled="busy" @open="resumePickup=true;picking=true"/>
+          <el-button v-if="found && canProxy && open" class="full-action" size="large" :disabled="busy" @click="addPeople">{{proxyPeople.length?'继续添加代领对象':'按姓名和工号代领'}}</el-button>
           <section v-for="(person,index) in groups" :key="person.employeeNo+'-'+index" class="claim-group" :class="{'proxy-group':index}">
             <h3>{{index?'代领':'本人'}} · {{person.employeeName}} {{person.employeeNo}}
               <el-button v-if="index" link type="danger" @click="proxyPeople.splice(index-1,1)">移除</el-button>
@@ -154,10 +170,9 @@ function reset(){
                 <h2>{{record.prize_name}} × {{record.quantity}} {{record.unit}}</h2>
                 <p v-if="record.status==='CLAIMED'">{{record.claim_type==='PROXY'?'由 '+record.actual_receiver+' 代领':'本人领取'}} · {{when(record.claimed_time)}}</p>
               </section></div>
-              <el-button v-if="!global && !index && !self && open && record.claim_token" @click="router.push(ticketRoute('/ticket/'+record.claim_token,form))">展示单笔领取码</el-button>
+              <el-button v-if="!global && !index && !self && open && record.claim_token" @click="router.push(ticketRoute('/ticket/'+record.claim_token,form,undefined,ticketAccess()))">展示单笔领取码</el-button>
             </article>
           </section>
-          <el-button v-if="found && canProxy && open" class="full-action" size="large" @click="addPeople">{{proxyPeople.length?'继续添加代领对象':'按姓名和工号代领'}}</el-button>
           <el-button v-if="open && all.length" class="full-action" type="primary" size="large" :loading="busy" @click="submitBatch">{{self?'确认签收全部':'生成统一领取二维码'}}</el-button>
         </template>
         <el-button link class="full-action" :disabled="busy" @click="reset">返回重新查询</el-button>

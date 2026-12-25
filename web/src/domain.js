@@ -18,7 +18,7 @@ export function when(value) {
   if (!String(value).includes('T')) return String(value)
   return new Date(value).toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'})
 }
-export const emptyOverview = () => ({items:[],trend:[],recent:[],cards:{total:0,viewed:0},events:0,waiting:0})
+export const emptyOverview = () => ({items:[],trend:[],recent:[],cards:{total:0,viewed:0},events:0,waiting:0,waiting_people:0,waiting_quantity:0})
 export function filterItems(items, {text='',category='',mode=''}) {
   const word = text.trim().toLowerCase()
   return items.filter(i => (mode==='inactive' ? !i.active : i.active)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import pg from 'pg'
+import { testAdjustments } from './adjustments-db.mjs'
 import { testDepartments } from './department-db.mjs'
 import { testClaimVerification } from './verification-db.mjs'
 import { testInventoryBatches } from './inventory-batch-db.mjs'
@@ -336,6 +337,7 @@ async function verify() {
   await balance(sample1,1,0)
   await balance(sample2,3,0)
   console.log('PASS pending winners, restricted access, counts, archival, partial stock, duplicate and concurrent allocation, issue and release')
+  await testAdjustments({owner,event,postItem,win,balance,get,post,staffCall,admin,call,race,edit,move})
   await testDepartments({owner,event,win,postItem,balance,get,post,rpc,staffCall,pub,call,race,edit,del})
   await testClaimVerification({owner,event,win,postItem,balance,get,staffCall,call,edit,race,rpc})
   await testInventoryBatches({owner,post,postItem,getItem,balance,race,call,staffCall,admin,event,win})

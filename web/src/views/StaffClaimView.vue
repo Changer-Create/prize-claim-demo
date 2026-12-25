@@ -17,7 +17,7 @@ function confirm(){
   if(proxy && record.value.allow_relaxed_proxy!==1) return ElMessage.warning('本场单笔码仅限本人领取')
   if(proxy && (!form.actualReceiver || !form.actualReceiverNo)) return ElMessage.warning('请补充实际领取人姓名和工号')
   const recipient=proxy?form.actualReceiver:record.value.employee_name
-  const text='确认向 '+recipient+' 发放“'+record.value.prize_name+' × '+record.value.quantity+' '+record.value.unit+'”吗？核销后不可撤销。'
+  const text='确认向 '+recipient+' 发放“'+record.value.prize_name+' × '+record.value.quantity+' '+record.value.unit+'”吗？如有误请联系管理员撤销核销。'
   return verify({text,title:'确认发放'},proxy?{...form}:{claimType:'SELF',remark:form.remark})
 }
 </script>

@@ -84,7 +84,7 @@ async function issue(){
   issuing.value=true
   try {
     const {data}=await api.post('/public/department-batches',selectionBody(props.person,option.value,records.value))
-    await router.push(ticketRoute('/batch/'+data.batchToken,props.person,activity.value))
+    await router.push(ticketRoute('/batch/'+data.batchToken,props.person,activity.value,{department:true}))
   } catch(e) {
     outdated.value=e.response?.status===409
     failure.value=errorMessage(e)

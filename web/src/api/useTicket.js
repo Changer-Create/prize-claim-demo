@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { queryRoute, takeClaimContext } from '../claimReturn.js'
+import { pickupRoute, queryRoute, takeClaimContext } from '../claimReturn.js'
 import { api, errorMessage, report } from './client.js'
 
 export function useTicket(path) {
@@ -8,6 +8,12 @@ export function useTicket(path) {
   const token=route.params.token
   const context=takeClaimContext(route.path)
   const reselect=()=>router.replace(queryRoute(context,window.history.state?.claimOrigin))
+  const pickup={
+    department:context?.department || context?.canDepartment,
+    manual:context?.canManual,
+    verify:!context,
+    open:method=>router.replace(pickupRoute(context,window.history.state?.claimOrigin,method))
+  }
   const ticket=ref(null),failure=ref(''),checking=ref(false),invalid=ref(false)
   const endpoint=path+'/'+token
   async function refresh() {
@@ -28,7 +34,7 @@ export function useTicket(path) {
     } finally { checking.value=false }
   }
   onMounted(refresh)
-  return {ticket,failure,checking,invalid,refresh,endpoint,reselect}
+  return {ticket,failure,checking,invalid,refresh,endpoint,reselect,pickup}
 }
 
 // Only an acknowledged confirmation from this screen authorizes a new handout.

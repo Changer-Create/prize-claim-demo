@@ -81,7 +81,7 @@ export async function testCards({get,post,rpc,owner,staffCall,call,admin,race}) 
   const payload={name:'正常批次',rows:[a1,a2,a3]}
   const short=await post(root+'/preview',{name:'短编号',rows:[{...a1,cardNumber:'42'}]})
   assert.equal(short.samples[0].last4,'••••')
-  assert.equal((await get('/health')).version,'3.5.0-inventory')
+  assert.equal((await get('/health')).version,'3.6.0-inventory')
   const preview=await post(root+'/preview',payload)
   assert.deepEqual([preview.total,preview.people,preview.invalid],[3,2,0])
   assert.ok(!JSON.stringify(preview).includes('DEMO-'))

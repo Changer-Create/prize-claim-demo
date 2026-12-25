@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ticketRoute, takeClaimContext, queryRoute } from '../web/src/claimReturn.js'
+import { ticketRoute, takeClaimContext, queryRoute, pickupRoute } from '../web/src/claimReturn.js'
 
 const token='ab'.repeat(24),activity='/activity/'+token
 const person={employeeName:'示例甲',employeeNo:'00801',department:'示例中心',records:[{id:5}]}
@@ -36,4 +36,23 @@ test('单笔、跨活动批次、错误路径、刷新重开时不会取到其�
     assert.equal(queryRoute(undefined,previous),'/global-claim')
     assert.equal(takeClaimContext('/global-claim'),undefined)
   }
+})
+test('凭证继续代领只传递本人和入口意图，刷新或转发必须重新核对身份',()=>{
+  const from={...person,activityToken:token,proxyPeople:[{employeeName:'他人'}]}
+  for(const method of ['department','manual']) {
+    const route=ticketRoute(single,from,undefined,{department:true,manual:true})
+    assert.deepEqual(route.state,{claimOrigin:activity})
+    const context=takeClaimContext(single)
+    assert.ok(context.canDepartment && context.canManual)
+    assert.equal(pickupRoute(context,null,method),activity)
+    const next=takeClaimContext(activity)
+    assert.deepEqual(next,{origin:activity,employeeName:person.employeeName,employeeNo:person.employeeNo,
+      department:method==='department',manual:method==='manual',continuing:true})
+    assert.equal(takeClaimContext(activity),undefined)
+  }
+  assert.equal(pickupRoute(undefined,activity,'verify'),activity)
+  const empty=takeClaimContext(activity)
+  assert.ok(empty.continuing && !empty.employeeName && !empty.employeeNo)
+  assert.equal(pickupRoute(undefined,'/admin/claims','verify'),'/global-claim')
+  assert.equal(takeClaimContext('/global-claim').employeeNo,'')
 })

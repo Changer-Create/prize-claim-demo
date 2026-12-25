@@ -96,7 +96,7 @@ async function download(){
       </div>
       <div v-if="!result.total && !loading && !failed" class="no-results"><img class="mascot" src="/stickers/check.webp" width="96" height="96" alt=""/>暂无符合条件的流水</div>
       <el-pagination v-if="result.total>size" v-model:current-page="page" :page-size="size" :total="result.total" layout="prev,pager,next" @current-change="reload(false)"/>
-      <p class="hint">时间按北京时间显示。活动和申领预留只影响可用数量，核销和申领发放同时减少实存和预留。这两类业务流水不能直接冲正。</p>
+      <p class="hint">时间按北京时间显示。活动和申领预留只影响可用数量，核销和申领发放同时减少实存和预留。奖品核销请到「领取记录」撤销，申领发放不能在此冲正。</p>
     </div>
   </section>
 </template>

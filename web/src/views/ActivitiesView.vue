@@ -23,7 +23,7 @@ async function save(){
   busy.value=true
   try{
     if(form.status==='ENDED' && editing.value && activities.value.find(a=>a.id===editing.value)?.status!=='ENDED') {
-      await ElMessageBox.confirm('活动结束后不能继续核销，未领取的预留数量会恢复可用。重新开启时将再次检查库存。','确认结束活动',{type:'warning'})
+      await ElMessageBox.confirm('活动结束后停止扫码和员工签收，未领取的预留数量会恢复可用。管理员补录时会重新检查库存。重新开启时将再次检查库存。','确认结束活动',{type:'warning'})
     }
     const pending=activities.value.find(a=>a.id===editing.value)?.pending_quantity
     if(form.status==='ACTIVE' && pending && activities.value.find(a=>a.id===editing.value)?.status!=='ACTIVE'){
@@ -82,12 +82,16 @@ async function importPack(event) {
     <div class="panel content-panel" v-loading="activityBusy">
       <div class="table-wrap">
         <table class="simple-table mobile-rows activity-list">
-          <thead><tr><th>活动名称</th><th>状态</th><th>中奖人数</th><th>已领人数</th><th>领奖模式</th><th>操作</th></tr></thead>
+          <thead><tr><th>活动名称</th><th>状态</th><th>中奖人数</th><th>已领完</th><th>还有奖品未领</th><th>领奖模式</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="a in activities" :key="a.id">
               <td><button class="name-link" @click="goEvent(a.id)">{{a.name}}</button><small>{{a.start_time||'未设置开始时间'}}</small></td>
               <td><span class="chip" :class="a.status==='ACTIVE'?'plus':'neutral'">{{stateName[a.status]}}</span></td>
-              <td data-label="中奖人数">{{a.winner_count}} 人<small v-if="a.pending_quantity" class="pending-text">待分配 {{a.pending_quantity}} 份</small></td><td data-label="已领人数">{{a.claimed_count}}</td>
+              <td data-label="中奖人数">{{a.winner_count}} 人<small v-if="a.pending_quantity" class="pending-text">待分配 {{a.pending_quantity}} 份</small></td><td data-label="已领完">{{a.completed_people}} 人</td>
+              <td data-label="还有奖品未领">
+                <button class="due-link" @click="goEvent(a.id,'claims?view=waiting')">{{a.waiting_people}} 人 · {{a.waiting_quantity}} 件</button>
+                <small v-if="a.partial_people">含部分已领 {{a.partial_people}} 人</small>
+              </td>
               <td data-label="领奖模式">{{a.claim_mode==='STAFF_VERIFY'?'工作人员核销':'员工自领取'}}<small v-if="a.allow_department_proxy && a.claim_mode==='STAFF_VERIFY'">同部门一键代领</small><small v-if="a.allow_relaxed_proxy">允许宽松代领</small></td>
               <td class="row-actions"><button @click="goEvent(a.id)">名单</button><button @click="goEvent(a.id,'stocks')">预留</button><button @click="showQr(a)">活动二维码</button>
                 <button @click="downloadApi('/activities/'+a.id+'/package',a.name+'.giftpkg')">导出</button><button @click="open(a)">编辑</button>
@@ -124,3 +128,8 @@ async function importPack(event) {
     </el-dialog>
   </section>
 </template>
+<style scoped>
+.due-link {color:var(--primary);font-weight:600;padding:5px 0}
+.due-link:hover {text-decoration:underline}
+@media(max-width:760px){.activity-list td:nth-child(5){grid-column:span 2}}
+</style>
