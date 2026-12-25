@@ -2,7 +2,7 @@
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
 import { Download, Picture, Plus, Search, Upload, BottomLeft, TopRight } from '@element-plus/icons-vue'
-import { api,report } from '../api/client.js'
+import { api,report,user } from '../api/client.js'
 import { useShopImages } from '../api/shopImages.js'
 import { useStock } from '../api/useStock.js'
 import { fmt,filterItems,when,stateName } from '../domain.js'
@@ -41,6 +41,7 @@ const detail=ref(null),drawer=ref(false)
 const shownItems=computed(()=>drawer.value&&detail.value?[detail.value.item,...rows.value]:rows.value)
 watch(shownItems,v=>fetchImages(v))
 const filters=[['','全部在用'],['empty','暂无可用'],['reserved','有预留'],['prizes','可作奖品'],['regular','仅日常使用'],['inactive','已停用']]
+if(user().role==='SUPER_ADMIN') filters.push(['private','仅自己可见'],['shared','共享库存'])
 watch(()=>route.query.mode,value=>{
   // Older overview bookmarks used "low". Returning via the sidebar clears the URL filter.
   const mode=value==='low'?'empty':value
@@ -58,7 +59,7 @@ function openEditor(row) {
   if(!row)return movement.value.open('NEW')
   const {id,revision,name,category,note,for_prize,active,on_hand,reserved,shop_reserved,shop_listed,image_key}=row
   Object.assign(form,{id,revision,name,category,note,for_prize,active,on_hand,reserved,shop_reserved,shop_listed,
-    image_key,image:undefined,requestId:crypto.randomUUID()})
+    private_owner_id:row.private_owner_id,image_key,image:undefined,requestId:crypto.randomUUID()})
   editing.value=true
 }
 async function save(){
@@ -136,7 +137,7 @@ function template() {
         <el-input v-model="filter.text" :prefix-icon="Search" placeholder="搜索名称、分类或备注" clearable/>
         <el-select v-model="filter.category" clearable placeholder="所有分类" aria-label="分类"><el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat"/></el-select>
         <el-select v-model="filter.mode" aria-label="筛选物品" placeholder="全部在用"><el-option v-for="[v,label] in filters" :key="v" :label="label" :value="v"/></el-select>
-        <span>共 {{ filtered.length }} 种</span>
+        <span>共 {{ filtered.length }} 种<template v-if="filter.mode==='private'"> · 实存 {{fmt(filtered.reduce((sum,i)=>sum+i.on_hand,0))}} 件</template></span>
       </div>
       <div v-if="photoError" class="photo-error" role="status">部分图片加载失败 <el-button link type="primary" @click="fetchImages(shownItems)">重试</el-button></div>
       <div v-if="filter.mode!=='inactive' && enabled.length" class="stock-selection">
@@ -162,7 +163,10 @@ function template() {
                 <div><button class="name-link" @click="view(i.id)">{{i.name}}</button></div>
               </div></td>
               <td>{{i.category||'未分类'}}</td>
-              <td><span class="chip" :class="i.active && i.for_prize?'plus':'neutral'">{{!i.active?'已停用':i.for_prize?'可作奖品':'日常使用'}}</span></td>
+              <td>
+                <span v-if="i.private_owner_id" class="chip private-chip">仅自己可见</span>
+                <span v-else class="chip" :class="i.active && i.for_prize?'plus':'neutral'">{{!i.active?'已停用':i.for_prize?'可作奖品':'日常使用'}}</span>
+              </td>
               <td>{{fmt(i.on_hand)}}</td><td>{{fmt(i.reserved)}}</td>
               <td><b :class="{minus:i.active&&i.available===0}">{{fmt(i.available)}}</b></td>
               <td class="row-actions">
@@ -196,7 +200,8 @@ function template() {
           <el-form-item label="物品名称" required><el-input v-model="form.name" aria-required="true" maxlength="100" placeholder="不同规格请在名称中区分"/></el-form-item>
           <el-form-item label="分类"><el-select v-model="form.category" placeholder="选择或输入新分类" filterable allow-create default-first-option clearable><el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat"/></el-select></el-form-item>
           <el-form-item label="使用状态"><el-switch v-model="form.active" :disabled="form.on_hand>0" active-text="在用" inactive-text="停用"/></el-form-item>
-          <el-form-item label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>(form.shop_reserved||0)" active-text="允许预留"/></el-form-item>
+          <el-form-item v-if="form.private_owner_id" label="可见范围"><span class="chip private-chip">仅自己可见</span></el-form-item>
+          <el-form-item v-else label="可作奖品"><el-switch v-model="form.for_prize" :disabled="!!form.id && form.reserved>(form.shop_reserved||0)" active-text="允许预留"/></el-form-item>
         </div>
         <el-form-item label="备注"><el-input v-model="form.note" type="textarea" :rows="2" maxlength="500" show-word-limit/></el-form-item>
         <p class="hint">停用前需清空实存，历史流水会保留。</p>
@@ -222,7 +227,8 @@ function template() {
         <p v-if="detail.item.note">{{detail.item.note}}</p>
         <div class="balance-bar"><span>实存 {{detail.item.on_hand}}</span><span>预留 {{detail.item.reserved}}</span><span>可用 {{detail.item.available}}</span></div>
         <el-button type="primary" @click="router.push('/admin/ledger?item='+detail.item.id)">查看全部流水</el-button>
-        <el-button @click="editListing(detail.item)">橱窗设置</el-button>
+        <p v-if="detail.item.private_owner_id" class="private-note">仅自己可见，不上架橱窗，不参与活动预留。</p>
+        <el-button v-else @click="editListing(detail.item)">橱窗设置</el-button>
         <h3>预留去向</h3>
         <div v-for="a in detail.holds" :key="a.id" class="detail-row"><span>{{a.name}} · {{stateName[a.status]}}</span><b>{{a.quantity}}</b></div>
         <div v-for="r in detail.shopHolds" :key="'shop-'+r.id" class="detail-row">
@@ -244,6 +250,8 @@ function template() {
 </template>
 
 <style scoped>
+.private-chip,.private-note {color:#1f499d;background:#eaf2ff}
+.detail .private-note {margin-top:14px;border-radius:9px;padding:10px 12px;font-size:14px}
 .editor-photo {padding:14px;margin:0 0 18px;background:#f7faff;border-radius:12px}
 .editor-photo .hint {margin:8px 0 0}
 .photo-error {font-size:13px;color:var(--muted);margin-bottom:10px}

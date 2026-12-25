@@ -23,6 +23,7 @@ export function filterItems(items, {text='',category='',mode=''}) {
   const word = text.trim().toLowerCase()
   return items.filter(i => (mode==='inactive' ? !i.active : i.active)
     && (!category || i.category===category)
+    && (mode!=='private' || !!i.private_owner_id) && (mode!=='shared' || !i.private_owner_id)
     && (mode!=='empty' || isUnavailable(i)) && (mode!=='prizes' || i.for_prize)
     && (mode!=='regular' || !i.for_prize) && (mode!=='reserved' || i.reserved>0)
     && [i.name,i.category,i.note].some(field=>String(field || '').toLowerCase().includes(word)))

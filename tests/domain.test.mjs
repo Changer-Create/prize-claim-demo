@@ -19,6 +19,14 @@ test('只标记在用且可用为零的物品，旧版字段不再参与查询',
   assert.equal(isUnavailable(retired),false)
   assert.notEqual(emptyOverview().items,emptyOverview().items)
 })
+test('仅自己可见筛选保留零库存，普通共享档案兼容旧版本',()=>{
+  const own={...supply,private_owner_id:42,available:0}
+  const stock=[...rows,own,{...retired,private_owner_id:42}]
+  assert.deepEqual(filterItems(stock,{mode:'private'}),[own])
+  assert.deepEqual(filterItems(stock,{mode:'shared'}),[prize,supply])
+  assert.deepEqual(filterItems(stock,{mode:'private',text:'收纳'}),[own])
+  assert.deepEqual(filterItems(stock,{mode:'private',category:'周边'}),[])
+})
 test('出库和实盘不得侵占活动预留，预留单只展示预留变化',()=>{
   assert.deepEqual(projectBalance(prize,'IN',3), {onHand:12,available:7})
   assert.deepEqual(projectBalance(prize,'OUT',4), {onHand:5,available:0})

@@ -76,7 +76,7 @@ async function load(){
     if(!pendingTotal.value && status.value==='PENDING') status.value=''
     if(!needsDepartment.value) missingOnly.value=false
     if(!departments.value.includes(deptFilter.value)) deptFilter.value=''
-    stock.value=inventory?.data.items || []
+    stock.value=inventory?.data.items.filter(i=>!i.private_owner_id) || []
     page.value=1
   } catch(e){readFailed.value=true;rows.value=[];stock.value=[];report(e)} finally{loading.value=false}
 }

@@ -25,9 +25,10 @@ function closePreview(){
 }
 const tab=ref(route.query.item?'goods':'inbox'), pending=ref(null)
 const inbox=ref(null)
-const {all,enabled,loading,failed,load}=useStock()
+const {all:stock,loading,failed,load}=useStock()
+const all=computed(()=>stock.value.filter(i=>!i.private_owner_id))
 const {images,failed:photoError,fetchImages}=useShopImages()
-const listed=computed(()=>enabled.value.filter(i=>i.shop_listed))
+const listed=computed(()=>all.value.filter(i=>i.active&&i.shop_listed))
 const categories=computed(()=>[...new Set([...shopCategories,...all.value.map(i=>i.shop_category).filter(Boolean)])])
 const filter=reactive({category:'',state:'',keyword:''})
 const filtered=computed(()=>all.value.filter(i=>

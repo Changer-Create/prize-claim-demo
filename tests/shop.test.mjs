@@ -64,4 +64,5 @@ test('后台预览只展示在用且已上架的库存，顺序、可用量和�
   assert.deepEqual(cardsFor(result,{onlyAvailable:true})[0].variants.map(i=>i.id),[2,9,4])
   assert.equal(cardsFor(result)[0].available,6)
   assert.deepEqual(previewCatalog([]),[])
+  assert.deepEqual(previewCatalog([{...row,active:true,shop_listed:true,private_owner_id:7}]),[])
 })
