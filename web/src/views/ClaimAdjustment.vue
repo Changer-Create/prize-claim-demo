@@ -1,12 +1,14 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, h, reactive, ref } from 'vue'
 import { api, report } from '../api/client.js'
 import { quantity } from '../claimRoster.js'
 import { when } from '../domain.js'
 
 const props=defineProps({event:{type:Object,required:true}})
 const emit=defineEmits(['updated'])
-const visible=ref(false),busy=ref(false),items=ref([]),checked=ref([])
+const visible=ref(false),items=ref([]),checked=ref([])
+const phase=ref('idle')
+const busy=computed(()=>phase.value!=='idle')
 const form=reactive({reason:'',claimType:'SELF',actualReceiver:'',actualReceiverNo:''})
 const first=computed(()=>items.value[0])
 const undo=computed(()=>first.value?.status==='CLAIMED')
@@ -29,6 +31,18 @@ function open(rows){
   Object.assign(form,{reason:'',claimType:'SELF',actualReceiver:'',actualReceiverNo:''})
   visible.value=true
 }
+function review(payload){
+  const person=first.value
+  const proxy=undo.value?person.claim_type==='PROXY':payload.claimType==='PROXY'
+  const receiver=undo.value?person.actual_receiver:payload.actualReceiver
+  const receiverNo=undo.value?person.actual_receiver_no:payload.actualReceiverNo
+  return h('div',{class:'claim-review'},[
+    h('strong',person.employee_name+' · '+person.employee_no),
+    proxy && h('p','代领人　'+receiver+' · '+receiverNo),
+    h('ul',chosen.value.map(r=>h('li',[h('span',r.prize_name),h('b','× '+r.quantity)]))),
+    h('p',impact.value)
+  ])
+}
 async function submit(){
   if(busy.value || !chosen.value.length) return
   if(!form.reason.trim()) return ElMessage.warning('请填写操作原因')
@@ -40,13 +54,14 @@ async function submit(){
   const payload={action,activityStatus:props.event.status,
     rows:chosen.value.map(r=>({id:r.id,revision:r.claim_revision})),reason:form.reason.trim(),
     ...(proxy?{claimType:'PROXY',actualReceiver:form.actualReceiver.trim(),actualReceiverNo:form.actualReceiverNo.trim()}:{})}
-  const recipient=proxy?'，由 '+payload.actualReceiver+'（'+payload.actualReceiverNo+'）代领':''
-  busy.value=true
+  phase.value='review'
   try{
-    await ElMessageBox.confirm('确认'+(undo.value?'撤销 '+first.value.employee_name+' 的核销':'补录 '+first.value.employee_name+' 的领取')+
-      '，共 '+total.value+' 件'+recipient+'？'+impact.value,'确认'+title.value,
-      {confirmButtonText:'确认'+title.value,cancelButtonText:'返回核对',type:'warning'})
+    await ElMessageBox.confirm(review(payload),'确认'+title.value,{
+      confirmButtonText:'确认'+title.value,cancelButtonText:'返回核对',type:'warning',
+      confirmButtonType:undo.value?'danger':'primary',customClass:'claim-confirm'
+    })
     if(activityId!==props.event.id || payload.activityStatus!==props.event.status) throw new Error('活动已变动，请重新核对')
+    phase.value='submitting'
     const {data}=await api.post('/activities/'+activityId+'/claim-adjustments',{...payload,requestId:crypto.randomUUID()})
     if(data?.action!==action || data.count!==payload.rows.length || data.quantity!==total.value) throw new Error('请刷新后核对核销状态')
     visible.value=false
@@ -60,7 +75,7 @@ async function submit(){
       emit('updated')
     }
     report(e)
-  }finally{busy.value=false}
+  }finally{phase.value='idle'}
 }
 defineExpose({open})
 </script>
@@ -112,7 +127,7 @@ defineExpose({open})
     </div>
     <template #footer>
       <el-button :disabled="busy" @click="visible=false">取消</el-button>
-      <el-button :type="undo?'danger':'primary'" :disabled="!total || !form.reason.trim()" :loading="busy" @click="submit">
+      <el-button :type="undo?'danger':'primary'" :disabled="busy || !total || !form.reason.trim()" :loading="phase==='submitting'" @click="submit">
         {{title}}{{total?' '+total+' 件':''}}
       </el-button>
     </template>
@@ -137,4 +152,15 @@ defineExpose({open})
 .impact {background:#f0f6ff;border-radius:10px;padding:10px 12px;font-size:13px}
 .impact.warning {background:#fff6e6}
 .impact.warning b {color:#935113}
+</style>
+<style>
+.claim-confirm .el-message-box__container {align-items:flex-start}
+.claim-confirm .el-message-box__message {flex:1}
+.claim-review {display:flex;flex-direction:column;max-height:inherit;gap:9px;line-height:1.6}
+.claim-review p {text-wrap:balance}
+.claim-review strong {font-size:15px;color:var(--navy)}
+.claim-review ul {list-style:none;margin:0;padding:9px 12px;border-radius:9px;background:#f2f7ff;min-height:42px;max-height:24vh;overflow:auto}
+.claim-review li {display:flex;justify-content:space-between;gap:10px}
+.claim-review li+li {border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.claim-review li b {white-space:nowrap;color:var(--navy)}
 </style>
