@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import pg from 'pg'
+import {testBatchPages} from './batch-pages-db.mjs'
+import {testRosterPages} from './roster-pages-db.mjs'
 import { testPrivateStock } from './private-stock-db.mjs'
 import { testAdjustments } from './adjustments-db.mjs'
 import { testDepartments } from './department-db.mjs'
@@ -153,7 +155,15 @@ async function verify() {
   await staffCall('POST','/claims/'+original.claim_token+'/confirm',{},409)
   await balance(a1,12,5)
   await balance(a2,3,2)
-  await del(editPath)
+  await del(editPath,409)
+  const removePath=editPath+'/remove'
+  await post(removePath,{},409)
+  await post(removePath,{revision:original.claim_revision},409)
+  const revision=(await records(a)).find(r=>r.id===original.id).claim_revision
+  await staffCall('POST',removePath,{revision},403)
+  await balance(a2,3,2)
+  await post(removePath,{revision})
+  await post(removePath,{revision},409)
   await balance(a2,3,0)
   const closed=await edit(b,{status:'ENDED'})
   await balance(a1,12,0)
@@ -226,6 +236,8 @@ async function verify() {
   pack.stocks[0].remaining_quantity=999
   const history=await post('/activities/package-import',{package:pack})
   assert.equal((await get(eventPath(history)+'/claims')).length,2)
+  const historyReport=await get(eventPath(history)+'/reconciliation')
+  assert.equal(historyReport.issues.filter(r=>r.issue.includes('历史导入')).length,2)
   await balance(a1,5,0)
   const legacy={format:'enterprise-gift-package',activity:{name:'测试旧包',status:'NOT_STARTED'},
     records:[{employee_name:'丙',employee_no:'003',prize_name:a1.name,quantity:2,status:'WAITING'}]}
@@ -291,7 +303,9 @@ async function verify() {
   const copy=(await get(copyPath+'/roster')).pending
   assert.deepEqual(copy.map(p=>p.quantity),[1,2,1])
   await del(copyPath+'/pending/'+ids[0],409)
-  await del(copyPath+'/pending/'+copy[0].id)
+  const removePending=copyPath+'/pending/'+copy[0].id+'/remove'
+  await post(removePending,{...copy[0],department:'已改'},409)
+  await post(removePending,copy[0])
   assert.equal((await get(copyPath+'/roster')).pending.length,2)
   await del(copyPath)
   assert.equal((await owner.query('select count(*)::int n from inventory.pending_prizes where activity_id=$1',[restored.id])).rows[0].n,0)
@@ -354,6 +368,8 @@ async function verify() {
        where r.item_id=i.id and r.status='WAITING' and a.status<>'ENDED'),0)`)
   assert.equal(sums.rowCount,0)
   await testCards({get,post,rpc,owner,staffCall,call,admin,race})
+  await testRosterPages({get,post,call,staffCall,event,postItem,del,owner})
+  await testBatchPages({owner,post,get,call,admin})
   await del('/users/'+staffUser.id)
   await staffCall('GET',ticket,{},401)
   await post('/auth/logout',{})

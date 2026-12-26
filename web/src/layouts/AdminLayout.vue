@@ -1,7 +1,7 @@
 <script setup>
 import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Box, Calendar, Close, CreditCard, DataAnalysis, Expand, Fold, FullScreen, List, Present, Refresh, Shop, Switch, SwitchButton, User, Van } from '@element-plus/icons-vue'
+import { Box, Calendar, Checked, Close, CreditCard, DataAnalysis, Expand, Fold, FullScreen, List, Present, Refresh, Shop, Switch, SwitchButton, User, Van } from '@element-plus/icons-vue'
 import { api, logout, report, user } from '../api/client.js'
 import { roleName } from '../domain.js'
 import Layers from '../components/Layers.vue'
@@ -9,7 +9,7 @@ import Layers from '../components/Layers.vue'
 const route = useRoute(), router=useRouter(), me=user()
 const sections = [
   {title:'库存管理', links:[['dashboard','库存概览',DataAnalysis],['inventory','物品库存',Box],['showcase','文创橱窗',Shop],['ledger','出入库流水',Switch]]},
-  {title:'活动与发放', links:[['activities','活动管理',Calendar],['winners','中奖名单',Present],['stocks','活动预留',Layers],['claims','领取记录',List],['mailing','邮寄登记',Van],['cards','京东卡管理',CreditCard],['/staff/scan','现场核销',FullScreen]]},
+  {title:'活动与发放', links:[['activities','活动管理',Calendar],['winners','中奖名单',Present],['stocks','活动预留',Layers],['claims','领取记录',List],['reconciliation','自动对账中心',Checked],['mailing','邮寄登记',Van],['cards','京东卡管理',CreditCard],['/staff/scan','现场核销',FullScreen]]},
   ...(me.role==='SUPER_ADMIN' ? [{title:'系统',links:[['accounts','账号管理',User]]}] : [])
 ]
 const group=computed(()=>sections.find(s=>s.links.some(l=>l[1]===route.meta.title))?.title)

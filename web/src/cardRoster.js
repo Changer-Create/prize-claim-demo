@@ -20,6 +20,10 @@ function lastFour(value) {
 // 只保留名单所需字段。锁定信息缺失时不开放修改。
 export async function getCardRecords(batchId) {
   const { data } = await api.get(recordsPath(batchId))
+  return safeCards(data)
+}
+
+function safeCards(data) {
   if (!Array.isArray(data) || data.some(row => row?.id == null || !row.status)) {
     throw new Error('名单格式异常，请刷新重试')
   }
@@ -29,6 +33,29 @@ export async function getCardRecords(batchId) {
     card_last4: lastFour(row.card_last4), status: row.status,
     queried_at: row.queried_at, viewed_at: row.viewed_at, confirmed_at: row.confirmed_at
   }))
+}
+
+export async function getCardPage(batchId, filters, signal) {
+  const { data } = await api.post(recordsPath(batchId) + '/page', filters, {signal})
+  const cards = safeCards(data?.items)
+  if (!data.summary || !Number.isInteger(data.page) || !Number.isInteger(data.total) ||
+      !Number.isInteger(data.people) || cards.length > filters.size) throw new Error('分页名单格式异常，请刷新')
+  const rows = cards.map((card,i) => {
+    const { position, person_total: total, person_confirmed: confirmed } = data.items[i]
+    if (![position,total,confirmed].every(Number.isInteger) || position<1 || position>total ||
+        confirmed<0 || confirmed>total) throw new Error('卡片进度异常，请刷新')
+    return {card, position, person:{name:card.employee_name, no:card.employee_no, total, confirmed}}
+  })
+  return {summary:data.summary, rows, page:data.page, total:data.total, people:data.people}
+}
+
+// The status filter and page can hide other editable cards belonging to this person.
+export async function getEligibleCards(batchId, card) {
+  const {data}=await api.post(recordsPath(batchId)+'/eligible',{id:card.id,revision:card.revision})
+  if (!Array.isArray(data) || !data.some(c=>c.id===card.id && c.revision===card.revision) ||
+      !data.every(c=>Number.isSafeInteger(c.id) && Number.isInteger(c.revision)))
+    throw new Error('可修改卡片已变化，请刷新名单')
+  return data.map(({id,revision,card_last4})=>({id,revision,card_last4:lastFour(card_last4)}))
 }
 
 // 以整批为准统计每个人的进度。搜索、状态筛选和翻页都不改变分母。

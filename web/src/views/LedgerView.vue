@@ -8,7 +8,7 @@ import { useStock } from '../api/useStock.js'
 import { fmt,kinds,signed,tone,when,canReverse } from '../domain.js'
 const route=useRoute()
 const {all}=useStock()
-const filter=reactive({itemId:Number(route.query.item)||null,kind:'',keyword:''})
+const filter=reactive({itemId:Number(route.query.item)||null,kind:'',keyword:String(route.query.search||'')})
 const dates=ref([]), page=ref(1), size=30, result=ref({total:0,items:[]})
 const loading=ref(false),failed=ref(''),busy=ref(false),exporting=ref(false)
 const payload=computed(()=>({...filter,from:dates.value?.[0],to:dates.value?.[1]}))

@@ -4,7 +4,7 @@ import { Download, Refresh, Search } from '@element-plus/icons-vue'
 import { api, report } from '../api/client.js'
 import {
   assignmentBody, cardLabel, cardStatuses, cardTime, exportPendingCards,
-  filterCards, getCardRecords, groupCards, recordsPath
+  getCardPage, getEligibleCards, recordsPath
 } from '../cardRoster.js'
 import '../styles/card-roster.css'
 
@@ -20,11 +20,8 @@ const page = ref(1)
 const pageSize = ref(20)
 const list = ref(null)
 
-const matches = computed(() => filterCards(roster.value?.people || [], keyword.value, status.value))
-const pageRows = computed(() => {
-  const start = (page.value - 1) * pageSize.value
-  return matches.value.rows.slice(start, start + pageSize.value)
-})
+const loading = ref(false)
+const count = ref(0), total = ref(0), pageRows = shallowRef([])
 const tones = { UNQUERIED: 'neutral', QUERIED: 'queried', VIEWED: 'hold', CONFIRMED: 'plus' }
 
 function resetFilters() {
@@ -33,17 +30,11 @@ function resetFilters() {
   page.value = 1
 }
 function changePage(value) {
-  if (page.value === value) return
+  if (page.value === value || task.value || editing.value) return
   page.value = value
+  refresh()
   list.value?.scrollIntoView({ block: 'start' })
 }
-watch([keyword, status, pageSize], () => { page.value = 1 })
-watch(() => matches.value.rows.length, total => {
-  page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize.value)))
-})
-watch([keyword, status, page, pageSize], () => {
-  if (list.value) list.value.scrollTop = 0
-})
 
 const editing = ref(false)
 const selected = shallowRef(null)
@@ -56,9 +47,14 @@ const review = shallowRef(null)
 const validation = ref('')
 
 // 同一批次串行操作。换批、关闭或卸载后，旧请求不得改变新名单或弹出消息。
-let generation = 0
+let generation = 0, timer, controller
+function cancelRead() {
+  clearTimeout(timer)
+  controller?.abort()
+}
 function invalidate() {
   generation++
+  cancelRead()
 }
 onBeforeUnmount(invalidate)
 watch(() => props.batch.id, () => {
@@ -67,31 +63,45 @@ watch(() => props.batch.id, () => {
   editing.value = false
   selected.value = null
   roster.value = null
+  pageRows.value = []
   resetFilters()
   refresh()
 }, { immediate: true })
+watch([keyword,status,pageSize], ([word],[previous])=>{
+  page.value=1
+  refresh(word && word!==previous ? 280 : 0)
+})
 
-function showRecords(records) {
-  roster.value = groupCards(records)
+function refresh(delay=0) {
+  if (!open.value || editing.value) return
+  cancelRead()
+  const request = new AbortController()
+  controller = request
+  const filters = {page:page.value,size:pageSize.value,status:status.value,keyword:keyword.value.trim()}
+  loading.value = true
   failed.value = false
-}
-
-async function refresh() {
-  if (task.value || editing.value) return
-  const current = generation
-  task.value = 'loading'
-  failed.value = false
-  try {
-    const records = await getCardRecords(props.batch.id)
-    if (current === generation) showRecords(records)
-  } catch (error) {
-    if (current !== generation) return
-    roster.value = null
-    failed.value = true
-    report(error)
-  } finally {
-    if (current === generation) task.value = ''
+  async function read() {
+    try {
+      const data = await getCardPage(props.batch.id,filters,request.signal)
+      if (request.signal.aborted) return
+      roster.value = data.summary
+      count.value = data.people
+      total.value = data.total
+      pageRows.value = data.rows
+      page.value = data.page
+      if (list.value) list.value.scrollTop = 0
+    } catch (error) {
+      if (request.signal.aborted) return
+      roster.value = null
+      pageRows.value = []
+      failed.value = true
+      report(error)
+    } finally {
+      if (!request.signal.aborted) loading.value = false
+    }
   }
+  if (delay>0) timer=setTimeout(read,delay)
+  else return read()
 }
 
 async function download(unqueriedOnly) {
@@ -100,18 +110,29 @@ async function download(unqueriedOnly) {
   task.value = unqueriedOnly ? 'unqueried' : 'pending'
   try {
     await exportPendingCards(props.batch, {
-      unqueriedOnly, isCurrent: () => current === generation, onRecords: showRecords
+      unqueriedOnly, isCurrent: () => current === generation, onRecords: () => refresh()
     })
   } finally {
     if (current === generation) task.value = ''
   }
 }
 
-function edit(card, position, person) {
-  if (task.value || editing.value || card.locked !== false) return
+async function edit(card, position, person) {
+  if (task.value || loading.value || editing.value || card.locked !== false) return
+  const current = generation
+  task.value='eligible'
+  try {
+    const group = await getEligibleCards(props.batch.id,card)
+    if (current !== generation) return
+    eligible.value = group
+  } catch(error) {
+    if (current === generation) { report(error); await refresh() }
+    return
+  } finally {
+    if (current === generation) task.value=''
+  }
   selected.value = card
-  sequence.value = person.cards.length > 1 ? '第 ' + position + ' / ' + person.cards.length + ' 张 · ' : ''
-  eligible.value = person.cards.filter(c => !c.locked).sort((a,b) => a.id-b.id)
+  sequence.value = person.total > 1 ? '第 ' + position + ' / ' + person.total + ' 张 · ' : ''
   applyGroup.value = false
   draft.employeeName = card.employee_name
   draft.employeeNo = card.employee_no
@@ -174,20 +195,20 @@ async function save() {
     </div>
 
     <div v-if="roster" class="roster-summary">
-      <strong>共 {{ roster.people.length }} 人</strong>
+      <strong>共 {{ roster.people }} 人</strong>
       <span>全部确认 <b>{{ roster.complete }}</b> 人</span>
       <span>部分确认 <b>{{ roster.partial }}</b> 人</span>
-      <span>均未确认 <b>{{ roster.people.length - roster.complete - roster.partial }}</b> 人</span>
+      <span>均未确认 <b>{{ roster.people - roster.complete - roster.partial }}</b> 人</span>
     </div>
 
     <div class="roster-filters">
-      <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索姓名或工号" aria-label="搜索姓名或工号"/>
-      <el-select v-model="status" aria-label="领取状态" placeholder="全部状态">
+      <el-input v-model="keyword" :disabled="!!task" @keyup.enter="refresh()" :prefix-icon="Search" clearable placeholder="搜索姓名或工号" aria-label="搜索姓名或工号"/>
+      <el-select v-model="status" :disabled="!!task" aria-label="领取状态" placeholder="全部状态">
         <el-option value="" label="全部状态"/>
         <el-option v-for="(label, value) in cardStatuses" :key="value" :value="value" :label="label"/>
       </el-select>
-      <el-button :icon="Refresh" :loading="task === 'loading'" :disabled="!!task" @click="refresh">刷新</el-button>
-      <button v-if="keyword || status" type="button" class="name-link" @click="resetFilters">清空筛选</button>
+      <el-button :icon="Refresh" :loading="loading" :disabled="!!task" @click="refresh()">刷新</el-button>
+      <button v-if="keyword || status" type="button" class="name-link" :disabled="!!task" @click="resetFilters">清空筛选</button>
     </div>
 
     <details class="roster-help">
@@ -196,7 +217,7 @@ async function save() {
       <p>标有“旧卡”的记录曾在旧系统返回过卡密，迁移时只记为已查询。未确认领取不代表没有收到卡密。</p>
     </details>
 
-    <div ref="list" class="roster-list table-wrap" v-loading="task === 'loading'" :aria-busy="task === 'loading'">
+    <div ref="list" class="roster-list table-wrap" v-loading="loading" :aria-busy="loading">
       <p v-if="failed" class="no-results" role="alert">名单加载失败，请点击刷新重试。</p>
       <p v-else-if="!pageRows.length && roster" class="no-results">
         {{ roster.total ? '没有符合筛选条件的卡片' : '本批次暂无分配记录' }}
@@ -209,7 +230,7 @@ async function save() {
           <tr v-for="{ person, card, position } in pageRows" :key="card.id">
             <td class="roster-person">
               <b>{{ person.name }}</b><span>{{ person.no }}</span>
-              <small>已确认 {{ person.confirmed }} / {{ person.cards.length }} 张</small>
+              <small>已确认 {{ person.confirmed }} / {{ person.total }} 张</small>
             </td>
             <td class="roster-status">
               <span :class="['chip', tones[card.status]]">{{ cardLabel(card.status) }}</span>
@@ -218,7 +239,7 @@ async function save() {
             </td>
             <td class="roster-suffix" data-label="卡号末四位">
               <b>{{ card.card_last4 }}</b>
-              <small v-if="person.cards.length > 1">第 {{ position }} 张</small>
+              <small v-if="person.total > 1">第 {{ position }} 张</small>
             </td>
             <td data-label="首次查询">{{ cardTime(card.queried_at) }}</td>
             <td data-label="首次查看卡密">{{ cardTime(card.viewed_at) }}</td>
@@ -235,8 +256,8 @@ async function save() {
     </div>
     <template #footer>
       <div v-if="roster" class="roster-pages">
-        <span aria-live="polite">{{ matches.count }} 人 · {{ matches.rows.length }} 张</span>
-        <el-pagination :current-page="page" @update:current-page="changePage" v-model:page-size="pageSize" :total="matches.rows.length"
+        <span aria-live="polite">{{ count }} 人 · {{ total }} 张</span>
+        <el-pagination :disabled="!!task" :current-page="page" @update:current-page="changePage" v-model:page-size="pageSize" :total="total"
           :page-sizes="[20, 50, 100]" :pager-count="5" layout="sizes, prev, pager, next, jumper"/>
       </div>
     </template>

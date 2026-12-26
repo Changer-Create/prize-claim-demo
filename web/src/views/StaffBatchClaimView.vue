@@ -8,7 +8,7 @@ import PrizeSummary from '../components/PrizeSummary.vue'
 import TicketStatus from '../components/TicketStatus.vue'
 
 const router=useRouter()
-const {ticket:batch,failure,invalid,refresh,loading,confirmed,verify}=useVerification('/claim-batches')
+const {ticket:batch,failure,invalid,refresh,loading,confirmed,uncertain,recheck,checking,verify}=useVerification('/claim-batches')
 const remark=ref('')
 const expanded=ref(false),search=ref('')
 const groups=computed(()=>{
@@ -38,7 +38,12 @@ function confirm(){
       <div class="public-brand"><Present/> 批次核销</div>
       <el-button text @click="router.push('/staff/scan')">返回扫码</el-button>
     </header>
-    <main v-if="batch">
+    <div v-if="uncertain && !invalid" class="no-results" role="alert">
+      <h2>核销结果待确认，请暂停发放</h2>
+      <p>连接中断，请重新核对记录。请勿重复发放。</p>
+      <el-button type="primary" :loading="checking || loading" @click="recheck">重新核对</el-button>
+    </div>
+    <main v-else-if="batch">
       <VerificationResult v-if="batch.status==='COMPLETED'" batch :confirmed="confirmed" :time="batch.completed_at" :staff="batch.staff_name"/>
       <template v-else>
         <div class="verify-heading"><span>待领取批次</span><h1>{{batch.receiver_name}} · {{batch.receiver_employee_no}}</h1><p>实际领取人 · {{batch.activity_name}}</p></div>

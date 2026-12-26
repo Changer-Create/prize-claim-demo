@@ -34,6 +34,9 @@ async function request(method, path, data, options = {}) {
   const session = sessionStorage.getItem(tokenKey)
   if (session && !publicPath.test(path)) headers.Authorization = 'Bearer ' + session
   const controller = new AbortController()
+  const abort = () => controller.abort()
+  if(options.signal?.aborted) abort()
+  else options.signal?.addEventListener('abort',abort,{once:true})
   const cancel = setTimeout(() => controller.abort(), 45000)
   let body
   if (data instanceof FormData) body = data
@@ -62,7 +65,7 @@ async function request(method, path, data, options = {}) {
       throw new NetworkError('网络连接中断，请刷新核对记录后再操作', { cause: error })
     }
     throw new Error('服务响应异常，请刷新后重试', { cause: error })
-  } finally { clearTimeout(cancel) }
+  } finally { clearTimeout(cancel); options.signal?.removeEventListener('abort',abort) }
 }
 export const api = {
   get: (p, options) => request('GET', p, null, options),

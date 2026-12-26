@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import { CopyDocument, Download, Plus, Refresh, Search, Upload } from '@element-plus/icons-vue'
 import { api, errorMessage, report } from '../api/client.js'
 import { when } from '../domain.js'
 import { jdShippingText, shippingAddress } from '../mailing.js'
 import { mailWorkbook,readMailRoster } from '../api/mailingBooks.js'
+import RosterPager from '../components/RosterPager.vue'
 import MailShare from '../components/MailShare.vue'
 
 const batches=ref([]), selected=ref(null), loading=ref(true), busy=ref(false), error=ref('')
@@ -13,47 +14,65 @@ const status=ref(''),keyword=ref(''),page=ref(1),total=ref(0),rows=ref([])
 const creating=ref(false), name=ref(''), importing=ref(false), upload=ref(null), pending=ref(null)
 const detail=ref(null), copyArea=ref(null), copying=ref(false)
 const combined=computed(()=>detail.value?jdShippingText(detail.value):'')
-let serial=0, searchTimer, disposed=false
+const tools=ref(null)
+let serial=0, searchTimer, controller, disposed=false
+function cancelSearch(){
+  clearTimeout(searchTimer)
+  controller?.abort()
+  serial++
+}
 const apiRoot='/inventory/mailing/'
 async function send(action,body={},id=selected.value){
   return (await api.post(apiRoot+action,{...body,batchId:id})).data
 }
 async function load(all=false,id=selected.value){
-  clearTimeout(searchTimer)
-  const attempt=++serial
+  if(disposed)return
+  cancelSearch()
+  const attempt=serial
+  controller=new AbortController()
+  const options={signal:controller.signal}
   loading.value=true
   error.value=''
   try{
     if(all){
-      const list=(await api.get(apiRoot+'batches')).data
+      const list=(await api.get(apiRoot+'batches',options)).data
       if(attempt!==serial)return
       batches.value=list
       selected.value=list.some(b=>b.id===id)?id:list[0]?.id
     }
     if(!batch.value){rows.value=[];total.value=0;return}
-    const result=await send('list',{keyword:keyword.value.trim(),status:status.value,page:page.value})
+    const {data:result}=await api.post(apiRoot+'list',{batchId:selected.value,keyword:keyword.value.trim(),status:status.value,page:page.value},options)
     if(attempt!==serial)return
     Object.assign(batch.value,{total:result.count,registered:result.registered,active:result.active,revision:result.revision})
     rows.value=result.items
     total.value=result.total
-    if(page.value>1&&(page.value-1)*30>=total.value){page.value=1;await load()}
+    page.value=result.page
   }catch(e){
     if(attempt===serial){error.value=errorMessage(e);rows.value=[]}
   }finally{if(attempt===serial)loading.value=false}
 }
 function search(){page.value=1;load()}
-function move(n){page.value=n;load()}
+async function move(n){
+  if(n===page.value||loading.value||busy.value)return
+  page.value=n
+  await load()
+  await nextTick()
+  if(!disposed && tools.value?.getBoundingClientRect().top<70) tools.value.scrollIntoView({block:'start'})
+}
 function reset(){
   keyword.value='';status.value='';page.value=1;rows.value=[];total.value=0
   detail.value=null;importing.value=false;pending.value=null
 }
 function change(id){reset();selected.value=id;load()}
 function queueSearch(){
-  clearTimeout(searchTimer)
-  searchTimer=setTimeout(search,320)
+  cancelSearch()
+  page.value=1
+  loading.value=true
+  if(!keyword.value.trim())return load()
+  searchTimer=setTimeout(search,280)
 }
 onMounted(()=>load(true))
-onBeforeUnmount(()=>{disposed=true;serial++;clearTimeout(searchTimer);detail.value=null;pending.value=null;rows.value=[]})
+onBeforeUnmount(()=>{disposed=true;cancelSearch();detail.value=null;pending.value=null;rows.value=[]})
 async function create(){
   if(busy.value||!name.value.trim())return
   busy.value=true
@@ -196,7 +215,7 @@ async function remove(row,returning=false){
         </div>
       </section>
       <section class="data-panel">
-        <div class="mail-tools">
+        <div class="mail-tools" ref="tools" style="scroll-margin-top:84px">
           <el-input v-model="keyword" :prefix-icon="Search" placeholder="搜索姓名、工号或部门" clearable maxlength="100" @input="queueSearch" @keyup.enter="search"/>
           <el-button :icon="Refresh" aria-label="刷新登记名单" title="刷新名单" :loading="loading" @click="load(true)"/>
           <div class="actions">
@@ -204,6 +223,8 @@ async function remove(row,returning=false){
             <el-button type="primary" :icon="Download" :disabled="busy||!batch.registered" @click="exportRows">导出邮寄信息</el-button>
           </div>
         </div>
+        <div role="status" class="hint">{{loading?'正在查询…':'符合条件 '+total+' 人'}}</div>
+        <RosterPager v-if="total>30" :page="page" :total="total" :size="30" :loading="loading||busy" @go="move"/>
         <div v-loading="loading">
           <div class="table-wrap" v-if="rows.length">
             <table class="simple-table mail-table">
@@ -228,7 +249,7 @@ async function remove(row,returning=false){
             <template v-else><img src="/stickers/stock.webp" alt="" width="80" height="80"/><p>请先导入本批次的登记名单。</p>
               <el-button link type="primary" @click="downloadTemplate">下载名单模板</el-button></template>
           </div>
-          <el-pagination v-if="total>30" :current-page="page" :page-size="30" :total="total" :pager-count="5" layout="prev,pager,next" @current-change="move"/>
+          <el-pagination v-if="total>30" :current-page="page" :page-size="30" :total="total" :pager-count="5" layout="prev,pager,next" :disabled="loading||busy" @update:current-page="move"/>
         </div>
         <p class="hint">只导出本批次已登记的员工。表格最后一列「京东下单复制」可整格复制收件信息。</p>
       </section>

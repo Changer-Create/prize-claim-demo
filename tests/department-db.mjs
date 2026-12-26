@@ -30,14 +30,21 @@ export async function testDepartments({owner, event, win, postItem, balance, get
   const batch = value => '/claim-batches/'+value.batchToken
   const confirm = (value,status) => staffCall('POST',batch(value)+'/confirm',{remark:'现场核实'},status)
   const view = (value,status) => staffCall('GET',batch(value),{},status)
-  const changes = root(a)+'/departments'
   const backfill = (employeeName,employeeNo,value) => ({姓名:employeeName,工号:employeeNo,[departmentLabel]:value})
   const list = [entry('张甲','00101',''),entry('李乙','00102',dept,one.name,2),entry('李乙','00102',dept,two.name,3),
     entry('李乙','00202',dept,two.name,2),entry('周丙','00103',company),entry('冯丁','00104',''),
     entry('孙戊','00105',dept),entry('王己','00106',dept)]
   await post(root(a)+'/import',{rows:list})
   await post(root(a)+'/pending',{rows:[pending('张甲','00101',''),pending('陈庚','00107',''),
-    pending('孙戊','00105',company),pending('另一个人','00106',dept)]})
+    pending('孙戊','00105',company)]})
+  await post(root(a)+'/pending',{rows:[pending('另一个人','00106',dept)]},409)
+  // Restore a genuine legacy conflict through the package path.
+  const legacy=await get(root(a)+'/package')
+  legacy.pending.push(pending('另一个人','00106',dept))
+  await del(root(a))
+  const restoredDraft=await post('/activities/package-import',{package:legacy})
+  a=(await get('/activities')).find(x=>x.id===restoredDraft.id)
+  const changes = root(a)+'/departments'
   await win(other,entry('张甲','00101',dept))
   await win(other,entry('别场','00108',dept))
   assert.equal((await verified()).pickupOptions.length,0)
@@ -59,6 +66,14 @@ export async function testDepartments({owner, event, win, postItem, balance, get
   await post(changes,{rows:p.rows},409)
   await lookup({},409)
   a=await edit(a,{status:'ACTIVE'})
+  const conflictPage=await post(root(a)+'/roster-page',{view:'waiting',status:'CONFLICT'})
+  assert.equal(conflictPage.total,1)
+  assert.equal(conflictPage.rows[0].employee_no,'00106')
+  assert.ok(conflictPage.rows[0].conflict)
+  const problem=(await get(root(a)+'/claim-register')).records.find(r=>r.employee_no==='00106')
+  await post(root(a)+'/claim-adjustments',{action:'CLAIM',claimType:'SELF',reason:'核对冲突',activityStatus:'ACTIVE',
+    rows:[{id:problem.id,revision:problem.claim_revision}],requestId:randomUUID()},409)
+  assert.equal((await roster()).find(r=>r.id===problem.id && r.employee_no==='00106').status,'WAITING')
   const verifiedA=await verified()
   const [option] = verifiedA.pickupOptions
   assert.equal(verifiedA.canRelaxedProxy,false)
@@ -133,7 +148,7 @@ export async function testDepartments({owner, event, win, postItem, balance, get
   const solo=samePeople.find(p=>!p.isSelf && p.records.length===1).records[0]
   const mine=samePeople[0].records[0]
   const all=await create(selectionBody(receiver,option,[mine,...fresh,solo]))
-  const partial=await create(selectionBody(pendingUser,option,[fresh[0]]))
+  const partial=await create(selectionBody(pendingUser,option,[fresh.find(r=>r.quantity===2)]))
   const publicValue=await call('','GET','/public/batches/'+partial.batchToken)
   assert.equal(publicValue.pickup_department,dept)
   assert.doesNotMatch(JSON.stringify(publicValue),/00107|00102|claim_token/)

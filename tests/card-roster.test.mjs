@@ -4,7 +4,7 @@ import { resolveObjectURL } from 'node:buffer'
 import { readSheet } from 'read-excel-file/node'
 import { api } from '../web/src/api/client.js'
 import {
-  assignmentBody, exportPendingCards, filterCards, getCardRecords, groupCards, pendingRows
+  assignmentBody, exportPendingCards, filterCards, getCardRecords, getCardPage, getEligibleCards, groupCards, pendingRows
 } from '../web/src/cardRoster.js'
 
 const batch = { id: 17, name: '模拟批次', total: 4, confirmed: 1 }
@@ -153,4 +153,28 @@ test('下载异常提供中文错误提示，不回显表格库的内部内容',
   await exportPendingCards(batch)
   assert.equal(notices.success.mock.callCount(), 0)
   assert.deepEqual(notices.error.mock.calls[0].arguments, ['生成或下载名单失败，请重试'])
+})
+
+test('分页仅展示安全字段，保留跨页卡序、整组确认数和文本工号', async t=>{
+  const params={keyword:'00017',status:'UNQUERIED',page:2,size:20}
+  const item={...records[0],position:21,person_total:25,person_confirmed:1,cardPassword:'should-not-appear',card_last4:'12340012'}
+  const post=t.mock.method(api,'post',async()=>({data:{page:2,total:24,people:1,summary:{total:25},items:[item]}}))
+  const controller=new AbortController()
+  const {rows}=await getCardPage(batch.id,params,controller.signal)
+  assert.deepEqual(post.mock.calls[0].arguments,['/cards/batches/17/records/page',params,{signal:controller.signal}])
+  assert.deepEqual(rows[0].person,{name:sample.employee_name,no:'00017',total:25,confirmed:1})
+  assert.equal(rows[0].position,21)
+  assert.equal(rows[0].card.card_last4,'0012')
+  assert.ok(!JSON.stringify(rows).includes('should-not-appear'))
+  post.mock.mockImplementation(async()=>({data:{page:2,total:24,people:1,summary:{},items:[{...item,position:26}]}}))
+  await assert.rejects(getCardPage(batch.id,params),/进度异常/)
+})
+
+test('按卡片和版本核对跨页可修改集合，拒绝过期结果',async t=>{
+  const post=t.mock.method(api,'post',async()=>({data:[{id:1,revision:0,card_last4:'0001',ignored:'x'},{id:9,revision:2,card_last4:'0002'}]}))
+  const list=await getEligibleCards(batch.id,records[0])
+  assert.deepEqual(post.mock.calls[0].arguments,['/cards/batches/17/records/eligible',{id:1,revision:0}])
+  assert.equal(list.length,2)
+  assert.equal(list[0].ignored,undefined)
+  await assert.rejects(getEligibleCards(batch.id,{id:1,revision:1}),/已变化/)
 })

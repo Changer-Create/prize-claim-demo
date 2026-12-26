@@ -65,6 +65,10 @@ export async function testMailing({owner,post,get,call,staffCall,admin,pub,race}
   await manage('import',{rows:[{...row,department:'不同部门'}]},409)
   const roster=await manage('list',{status:'REGISTERED',keyword:'甲部门'})
   assert.deepEqual([roster.total,roster.count,roster.registered],[1,2,1])
+  const clamped=await manage('list',{status:'REGISTERED',page:99})
+  assert.deepEqual([clamped.page,clamped.total,clamped.items.length],[1,1,1])
+  assert.equal((await manage('list',{keyword:data.phone})).total,0)
+  assert.equal((await manage('list',{keyword:data.address})).total,0)
   assert.equal(roster.items[0].masked_phone,'138****0000')
   for(const field of ['recipient','address','region','phone','request_id','edit_key'])assert.ok(!(field in roster.items[0]))
   const who={memberId:roster.items[0].id,revision:roster.items[0].revision}

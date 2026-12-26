@@ -41,7 +41,12 @@ export function useTicket(path) {
 // A completed GET (rescan, competing staff, lost POST response) is a receipt only.
 export function useVerification(path) {
   const state=useTicket(path)
-  const confirmed=ref(false),loading=ref(false)
+  const confirmed=ref(false),loading=ref(false),uncertain=ref(false)
+  async function recheck(){
+    if(state.checking.value) return
+    await state.refresh()
+    if(state.ticket.value) uncertain.value=false
+  }
   let generation=0
   function restore(event) {
     if(!event.persisted) return
@@ -56,7 +61,7 @@ export function useVerification(path) {
     window.removeEventListener('pageshow',restore)
   })
   async function verify(dialog,body) {
-    if(loading.value || state.checking.value || state.ticket.value?.status!=='WAITING') return
+    if(uncertain.value || loading.value || state.checking.value || state.ticket.value?.status!=='WAITING') return
     const current=generation
     loading.value=true
     try {
@@ -74,9 +79,12 @@ export function useVerification(path) {
       confirmed.value=true
     }catch(e){
       if(current!==generation || e==='cancel' || e==='close' || e.response?.status===401) return
+      uncertain.value=!e.response || e.response.status>=500
       await state.refresh()
-      if(current===generation && state.ticket.value?.status==='WAITING') report(e)
+      if(current!==generation) return
+      if(state.ticket.value && state.ticket.value.status!=='WAITING') uncertain.value=false
+      if(!uncertain.value && state.ticket.value?.status==='WAITING') report(e)
     }finally{loading.value=false}
   }
-  return {...state,loading,confirmed,verify}
+  return {...state,loading,confirmed,uncertain,recheck,verify}
 }

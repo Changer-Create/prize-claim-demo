@@ -7,7 +7,7 @@ import TicketStatus from '../components/TicketStatus.vue'
 import VerificationResult from '../components/VerificationResult.vue'
 
 const router=useRouter()
-const {ticket:record,failure,invalid,refresh,loading,confirmed,verify}=useVerification('/claims')
+const {ticket:record,failure,invalid,refresh,loading,confirmed,uncertain,recheck,checking,verify}=useVerification('/claims')
 const form=reactive({claimType:'SELF',actualReceiver:'',actualReceiverNo:'',remark:''})
 watch(record,current=>{
   if(current?.allow_relaxed_proxy!==1) Object.assign(form,{claimType:'SELF',actualReceiver:'',actualReceiverNo:''})
@@ -27,7 +27,12 @@ function confirm(){
       <div class="public-brand"><Present/> 核销确认</div>
       <el-button text @click="router.push('/staff/scan')">返回扫码</el-button>
     </header>
-    <main v-if="record">
+    <div v-if="uncertain && !invalid" class="no-results" role="alert">
+      <h2>核销结果待确认，请暂停发放</h2>
+      <p>连接中断，请重新核对记录。请勿重复发放。</p>
+      <el-button type="primary" :loading="checking || loading" @click="recheck">重新核对</el-button>
+    </div>
+    <main v-else-if="record">
       <VerificationResult v-if="record.status==='CLAIMED'" :confirmed="confirmed" :time="record.created_time || record.claimed_time" :staff="record.staff_name"/>
       <TicketStatus v-else-if="record.activity_status!=='ACTIVE' || record.claim_mode!=='STAFF_VERIFY'" invalid staff failure="活动状态或领取方式已更新，请重新查询"/>
       <template v-else>

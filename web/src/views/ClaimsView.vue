@@ -1,12 +1,13 @@
 <script setup>
-import {computed,inject,onBeforeUnmount,ref,watch} from 'vue'
+import {computed,inject,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import {Search,Refresh,Download} from '@element-plus/icons-vue'
-import {api,report} from '../api/client.js'
+import {useRosterPage} from '../api/useRosterPage.js'
 import {exportBook} from '../api/excel.js'
 import {when} from '../domain.js'
 import {departmentLabel} from '../department.js'
-import {waitingPeople,progress,modeName,matches,quantity,waitingBook,issuedBook,adjustmentBook} from '../claimRoster.js'
+import {progress,modeName,waitingBook,issuedBook,adjustmentBook} from '../claimRoster.js'
+import RosterPager from '../components/RosterPager.vue'
 import ClaimAdjustment from './ClaimAdjustment.vue'
 
 const {selected:event,loadActivities}=inject('events')
@@ -14,58 +15,20 @@ const route=useRoute(),router=useRouter()
 const base='/activities/'+event.value?.id
 const tabs={issued:'已领明细',waiting:'未领名单',history:'调整记录'}
 const view=computed(()=>['waiting','history'].includes(route.query.view)?route.query.view:'issued')
-const all=ref([]),history=ref([]),loading=ref(false),failed=ref(false),loaded=ref(false),adjustment=ref()
-const keyword=ref(''),department=ref(''),status=ref(''),page=ref(1),size=30
-const waiting=computed(()=>waitingPeople(all.value))
-const issued=computed(()=>all.value.filter(r=>r.status==='CLAIMED'))
-const completed=computed(()=>{
-  const unfinished=new Set(all.value.filter(r=>r.status!=='CLAIMED').map(r=>r.employee_no))
-  return new Set(issued.value.map(r=>r.employee_no).filter(no=>!unfinished.has(no))).size
-})
-const partial=computed(()=>waiting.value.filter(p=>p.partial).length)
-const pending=computed(()=>quantity(all.value.filter(r=>r.status==='PENDING')))
-const data=computed(()=>({waiting:waiting.value,issued:issued.value,history:history.value})[view.value])
+const adjustment=ref(),keyword=ref(''),department=ref(''),status=ref('')
+watch(view,clearFilters,{flush:'sync'})
+const filters=computed(()=>({view:view.value,keyword:keyword.value.trim(),department:department.value,status:status.value}))
+const {size,page,go,anchor,load:refresh,loading,failed,saving,result:loaded,summary,rows:visible,total,departments,exportRows}
+  =useRosterPage(base,filters,!!event.value)
 const options=computed(()=>({
-  waiting:{NONE:'全部未领',PART:'部分已领'},issued:{SELF:'本人领取',PROXY:'代领',MANUAL:'后台手动核销'},
+  waiting:{NONE:'全部未领',PART:'部分已领',CONFLICT:'工号冲突'},issued:{SELF:'本人领取',PROXY:'代领',MANUAL:'后台手动核销'},
   history:{CLAIM:'手动核销',UNDO:'撤销核销'}
 })[view.value])
-const departments=computed(()=>[...new Set(data.value.flatMap(r=>r.departments||[r.department]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN')))
-const filtered=computed(()=>data.value.filter(r=>{
-  if(department.value && !(r.departments||[r.department]).includes(department.value)) return false
-  if(status.value){
-    if(view.value==='waiting' && (r.partial?'PART':'NONE')!==status.value) return false
-    if(view.value==='issued' && (status.value==='MANUAL'?!r.manual_claim:r.claim_type!==status.value)) return false
-    if(view.value==='history' && r.action!==status.value) return false
-  }
-  return matches(keyword.value,r.employee_name,r.employee_no,r.department,r.prizes||r.prize_name,
-    r.actual_receiver,r.actual_receiver_no,r.staff_name,r.actor,r.reason)
-}))
-const visible=computed(()=>filtered.value.slice((page.value-1)*size,page.value*size))
 const canAdjust=computed(()=>['ACTIVE','ENDED'].includes(event.value?.status) && !loading.value && !failed.value)
-const resultCount=computed(()=>filtered.value.length+(view.value==='waiting'?' 人':' 条')+
-  (view.value==='history'?'':' · '+quantity(filtered.value)+' 件'))
-
-let sequence=0
-async function load(refreshEvent=false){
-  if(!event.value) return
-  const request=++sequence
-  loading.value=true
-  failed.value=false
-  try{
-    const [register,changes]=await Promise.all([api.get(base+'/claim-register'),
-      view.value==='history'?api.get(base+'/claim-adjustments'):null,
-      refreshEvent?loadActivities():null])
-    if(request!==sequence) return
-    all.value=[...register.data.records,...register.data.pending.map(r=>({...r,status:'PENDING'}))]
-    history.value=changes?.data||[]
-    loaded.value=true
-    if(!departments.value.includes(department.value)) department.value=''
-    page.value=Math.min(page.value,Math.max(1,Math.ceil(filtered.value.length/size)))
-  }catch(e){
-    if(request!==sequence) return
-    all.value=[];history.value=[];failed.value=true;loaded.value=false
-    report(e)
-  }finally{if(request===sequence) loading.value=false}
+const resultCount=computed(()=>total.value+(view.value==='waiting'?' 人':' 条')+
+  (view.value==='history'?'':' · '+(loaded.value?.quantity||0)+' 件'))
+async function load(){
+  await Promise.all([refresh(),loadActivities()])
 }
 function select(key){
   if(view.value!==key) return router.replace({path:'/admin/claims',query:key==='issued'?{}:{view:key}})
@@ -75,14 +38,13 @@ async function filterPeople(key){
   await select('waiting')
   status.value=key
 }
-function clearFilters(){department.value=status.value=keyword.value='';page.value=1}
-watch([department,status,keyword],()=>{page.value=1})
-watch(view,()=>{clearFilters();load()},{immediate:true})
-onBeforeUnmount(()=>{sequence++})
+function clearFilters(){department.value=status.value=keyword.value=''}
 function download(){
-  const book=view.value==='waiting'?waitingBook(filtered.value):
-    view.value==='history'?adjustmentBook(filtered.value):issuedBook(event.value.name,filtered.value)
-  exportBook(tabs[view.value]+'-'+event.value.name,...book).catch(report)
+  return exportRows(rows=>{
+    const book=view.value==='waiting'?waitingBook(rows):
+      view.value==='history'?adjustmentBook(rows):issuedBook(event.value.name,rows)
+    return exportBook(tabs[view.value]+'-'+event.value.name,...book)
+  })
 }
 </script>
 <template>
@@ -90,48 +52,50 @@ function download(){
     <div class="page-heading">
       <h1>领取记录</h1>
       <div v-if="event" class="actions">
-        <el-button :icon="Refresh" :loading="loading" @click="load(true)">刷新</el-button>
-        <el-button type="primary" :icon="Download" :disabled="loading || !filtered.length" @click="download">导出{{tabs[view]}}</el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
+        <el-button type="primary" :icon="Download" :disabled="loading || !total" :loading="saving" @click="download">导出{{tabs[view]}}</el-button>
       </div>
     </div>
     <div v-if="!event" class="panel no-results"><p>请先创建并选择活动</p><router-link to="/admin/activities">前往活动管理</router-link></div>
     <template v-else>
       <div v-if="loaded" class="progress-cards">
         <button class="panel due" :aria-pressed="view==='waiting' && !status" @click="select('waiting')">
-          <span>还有奖品未领</span><b>{{waiting.length}}<em> 人</em></b><small>共 {{quantity(waiting)}} 件</small>
+          <span>还有奖品未领</span><b>{{summary.waiting_people}}<em> 人</em></b><small>共 {{summary.waiting}} 件</small>
         </button>
         <button class="panel" :aria-pressed="view==='waiting' && status==='NONE'" @click="filterPeople('NONE')">
-          <span>全部未领</span><b>{{waiting.length-partial}}<em> 人</em></b>
+          <span>全部未领</span><b>{{summary.untouched}}<em> 人</em></b>
         </button>
         <button class="panel" :aria-pressed="view==='waiting' && status==='PART'" @click="filterPeople('PART')">
-          <span>部分已领</span><b>{{partial}}<em> 人</em></b>
+          <span>部分已领</span><b>{{summary.partial}}<em> 人</em></b>
         </button>
         <div class="panel">
-          <span>全部领完</span><b>{{completed}}<em> 人</em></b><small>全场已领 {{quantity(issued)}} 件</small>
+          <span>全部领完</span><b>{{summary.completed}}<em> 人</em></b><small>全场已领 {{summary.claimed}} 件</small>
         </div>
       </div>
-      <div class="panel content-panel" v-loading="loading">
+      <div class="panel content-panel">
+        <p v-if="summary.conflicts" class="hint">{{summary.conflicts}} 个工号存在姓名冲突，已从领取进度分类中单列。<router-link to="/admin/reconciliation">核对名单</router-link></p>
         <nav aria-label="领取明细">
           <button v-for="(label,key) in tabs" :key="key" :aria-pressed="key===view" @click="select(key)">{{label}}</button>
         </nav>
-        <div class="filters">
-          <el-input v-model="keyword" :prefix-icon="Search" clearable placeholder="搜索姓名、工号、部门或奖品"/>
+        <div ref="anchor" class="filters" style="scroll-margin-top:84px">
+          <el-input v-model="keyword" maxlength="300" :prefix-icon="Search" clearable placeholder="搜索姓名、工号、部门或奖品"/>
           <el-select v-model="department" filterable clearable placeholder="全部部门" aria-label="按部门筛选">
             <el-option v-for="d in departments" :key="d" :value="d" :label="d"/>
           </el-select>
           <el-select v-model="status" clearable :placeholder="view==='waiting'?'全部进度':view==='issued'?'全部方式':'全部操作'" aria-label="筛选领取记录">
             <el-option v-for="(label,key) in options" :key="key" :label="label" :value="key"/>
           </el-select>
-          <span aria-live="polite">共 {{resultCount}}</span>
+          <span aria-live="polite">{{loading?'正在查询…':'共 '+resultCount}}</span>
           <button v-if="keyword || department || status" class="link-btn" @click="clearFilters">清除筛选</button>
         </div>
-        <div v-if="failed" role="alert" class="no-results">读取失败，请刷新后核对名单。<el-button @click="load(true)">重新加载</el-button></div>
+        <RosterPager v-if="total>size" :page="page" :size="size" :total="total" :loading="loading" @go="go"/>
+        <div v-if="failed" role="alert" class="no-results">读取失败，请刷新后核对名单。<el-button @click="load()">重新加载</el-button></div>
         <template v-else-if="loaded">
           <p v-if="event.status==='ENDED' && view!=='history'" class="notice">活动已结束，预留已释放。补录会检查可用库存，撤销后实物回到可用库存。</p>
           <p v-else-if="event.status==='NOT_STARTED' && view!=='history'" class="notice">活动尚未开始，暂时不能调整核销。</p>
-          <p v-if="pending && view!=='history'" class="hint">待分配 {{pending}} 份，未计入现场未领件数。<router-link to="/admin/winners">查看中奖名单</router-link></p>
-          <p v-if="!filtered.length" class="no-results">{{data.length?'没有符合筛选条件的记录':view==='waiting'?'本场没有待领取的奖品':view==='issued'?'本场暂无领取记录':'本场暂无手动核销或撤销记录'}}</p>
-          <div v-else class="table-wrap">
+          <p v-if="summary.pending && view!=='history'" class="hint">待分配 {{summary.pending}} 份，未计入现场未领件数。<router-link to="/admin/winners">查看中奖名单</router-link></p>
+          <p v-if="!total && !loading" class="no-results">{{(keyword || department || status)?'没有符合筛选条件的记录':view==='waiting'?'本场没有待领取的奖品':view==='issued'?'本场暂无领取记录':'本场暂无手动核销或撤销记录'}}</p>
+          <div v-else-if="total" class="table-wrap" v-loading="loading">
             <table v-if="view==='waiting'" class="simple-table mobile-rows waiting-list">
               <thead><tr><th>姓名 / 工号</th><th>{{departmentLabel}}</th><th>未领奖品</th><th>剩余件数</th><th>领取进度</th><th>操作</th></tr></thead>
               <tbody><tr v-for="p in visible" :key="p.employee_no">
@@ -178,10 +142,10 @@ function download(){
               </tr></tbody>
             </table>
           </div>
-          <el-pagination v-if="filtered.length>size" v-model:current-page="page" :total="filtered.length" :page-size="size" layout="prev,pager,next"/>
+          <el-pagination v-if="total>size" :current-page="page" @update:current-page="go" :total="total" :pager-count="5" :page-size="size" layout="prev,pager,next"/>
         </template>
       </div>
-      <ClaimAdjustment ref="adjustment" :event="event" @updated="load(true)"/>
+      <ClaimAdjustment ref="adjustment" :event="event" @updated="load()"/>
     </template>
   </section>
 </template>

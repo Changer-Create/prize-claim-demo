@@ -17,6 +17,7 @@ const routes = [
       { path: 'activities', component: () => import('./views/ActivitiesView.vue'), meta:{title:'活动管理'} },
       { path: 'winners', component: winners, props: {mode:'winners'}, meta:{title:'中奖名单',event:true} },
       { path: 'stocks', component: winners, props: {mode:'stocks'}, meta:{title:'活动预留',event:true} },
+      { path: 'reconciliation', component: () => import('./views/ReconciliationView.vue'), meta:{title:'自动对账中心',event:true} },
       { path: 'claims', component: () => import('./views/ClaimsView.vue'), meta:{title:'领取记录',event:true} },
       { path: 'cards', component: () => import('./views/CardsView.vue'), meta:{title:'京东卡管理'} },
       { path: 'accounts', component: () => import('./views/AccountsView.vue'), meta:{title:'账号管理',super:true} },

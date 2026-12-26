@@ -26,9 +26,11 @@ export async function readBook(file,required,limit=1000) {
   const missing=required.filter(x=>!keys.includes(x))
   if(missing.length) throw new Error('缺少表头 '+missing.join('、'))
   if(keys.some((k,n)=>k && keys.indexOf(k)!==n)) throw new Error('表头不能重复')
+  const lines=new Map(data.map((row,i)=>[row,i+2]))
   const rows=data.filter(row=>row.some(v=>v!==null && v!==''))
   if(rows.length<1 || rows.length>limit) throw new Error('请填写 1 至 '+limit+' 行数据')
-  return rows.map(row=>Object.fromEntries(keys.map((k,n)=>[k,String(row[n]??'').trim()])))
+  return rows.map(row=>Object.defineProperty(Object.fromEntries(keys.map((k,n)=>[k,String(row[n]??'').trim()])),
+    'sourceLine',{value:lines.get(row)}))
 }
 export function stockRows(rows) {
   return rows.map((row,index)=>{

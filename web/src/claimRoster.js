@@ -1,24 +1,25 @@
 import {departmentLabel} from './department.js'
+import {inspectRoster} from './reconciliation.js'
 import {when} from './domain.js'
 
 // Order by department, then name and full employee number. Never group by
 // a display name or by a masked number. Input is scoped to a single activity.
 const byText=new Intl.Collator('zh-CN',{numeric:true})
 export const quantity=rows=>rows.reduce((sum,r)=>sum+r.quantity,0)
-export const progress=p=>p.partial?'部分已领':'全部未领'
+export const progress=p=>p.conflict?'工号冲突，待核对':p.partial?'部分已领':'全部未领'
 export const modeName=r=>r.manual_claim?'后台手动核销':r.pickup_department?'一键代领':r.claim_mode==='SELF_CLAIM'?'员工自领取':'工作人员核销'
 export const matches=(term,...fields)=>{
   const key=term.trim().toLowerCase()
   return !key || fields.some(v=>String(v??'').toLowerCase().includes(key))
 }
-export function waitingPeople(records) {
+export function waitingPeople(records,conflicts=inspectRoster(records).conflicts) {
   const taken=new Set(records.filter(r=>r.status==='CLAIMED').map(r=>r.employee_no))
   const people=new Map()
   for(const r of records){
     if(r.status!=='WAITING') continue
     const key=r.employee_no
     if(!people.has(key)) people.set(key,{employee_no:key,names:new Set(),departments:new Set(),
-      records:[],partial:taken.has(key),quantity:0})
+      records:[],partial:!conflicts.has(key)&&taken.has(key),quantity:0})
     const person=people.get(key)
     person.names.add(r.employee_name)
     if(r.department) person.departments.add(r.department)
@@ -27,7 +28,7 @@ export function waitingPeople(records) {
   }
   const result=[...people.values()].map(({names,departments,...p})=>({...p,
     employee_name:[...names].join(' / '),department:[...departments].join(' / '),departments:[...departments],
-    conflict:names.size>1,prizes:p.records.map(r=>r.prize_name+' × '+r.quantity).join('、')}))
+    conflict:conflicts.has(p.employee_no),prizes:p.records.map(r=>r.prize_name+' × '+r.quantity).join('、')}))
   return result.sort((a,b)=>byText.compare(a.department,b.department)||byText.compare(a.employee_name,b.employee_name)
     ||byText.compare(a.employee_no,b.employee_no))
 }
