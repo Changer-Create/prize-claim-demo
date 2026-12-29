@@ -162,6 +162,22 @@ export async function testShop({owner,post,postItem,putItem,getItem,balance,race
   const overview=(await get('/inventory/overview')).items
   assert.deepEqual(rows.map(row=>overview.find(i=>i.name===row.name).image_key),[keys[0],null])
   assert.equal(JSON.stringify(overview).includes('base64'),false)
+  const gallery=await postItem({name:'多图样品',image:[image,hiddenImage,image]})
+  assert.equal(gallery.image_key,keys[0])
+  assert.deepEqual(gallery.extra_images,[photoItem.image_key])
+  const extra={keys:gallery.extra_images,...fresh}
+  assert.deepEqual(await shop('images',extra),{})
+  await config(gallery,{image:[image,'invalid']},409)
+  await config(gallery,{image:Array(10).fill(image)},409)
+  const shownGallery=await config(gallery)
+  assert.deepEqual((await shop('catalog',fresh)).find(i=>i.id===gallery.id).extra_images,extra.keys)
+  assert.deepEqual(await shop('images',extra),{[photoItem.image_key]:hiddenImage})
+  const swapped=await config(shownGallery,{image:[hiddenImage,image],listed:false})
+  assert.deepEqual(swapped.extra_images,keys.slice(0,1))
+  assert.deepEqual(await shop('images',extra),{})
+  const edited=await update(swapped,{image:[image,hiddenImage]})
+  assert.deepEqual(edited.extra_images,extra.keys)
+  assert.deepEqual((await update(edited,{image:null})).extra_images,[])
   console.log('PASS private item photos, deduplication, rollback, sparse edit, stale edit, listing sync and unchanged balances')
 
   {
@@ -172,7 +188,8 @@ export async function testShop({owner,post,postItem,putItem,getItem,balance,race
     await configBatch([x,{...y,revision:-1}],{listed:true,image},409)
     assert.equal((await getItem(x)).shop_listed,false)
     assert.equal((await configBatch([x,y,z],{listed:true,enabled:true})).updated,3)
-    await configBatch(await Promise.all([x,y].map(getItem)),{image})
+    await configBatch(await Promise.all([x,y].map(getItem)),{image:[image,hiddenImage]})
+    assert.deepEqual((await getItem(y)).extra_images,[photoItem.image_key])
     for(const item of [x,y])assert.equal((await getItem(item)).image_key,keys[0])
     const lines=[x,y,z].map(i=>({itemId:i.id,itemName:i.name,quantity:2}))
     const order={...fresh,lines,receipt:randomUUID(),applicant:'多件测试',department:'测试部',reason:'试用'}

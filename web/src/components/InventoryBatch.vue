@@ -3,6 +3,7 @@ import { computed, ref, nextTick, reactive } from 'vue'
 import { ArrowDown, ArrowUp, Delete, MagicStick, Plus } from '@element-plus/icons-vue'
 import { api, errorMessage, NetworkError } from '../api/client.js'
 import { fmt, kinds, inbound, outbound } from '../domain.js'
+import { asList } from '../gallery.js'
 import ItemPhoto from './ItemPhoto.vue'
 import { recognizeInventory } from '../recognizeInventory.js'
 import { checkBatch, inventoryPrompt, isBlank, maxLines, newLine } from '../inventoryBatch.js'
@@ -24,8 +25,8 @@ const check=computed(()=>checkBatch({mode:mode.value,rows:rows.value,items:creat
 const converting=computed(()=>rows.value.some(row=>row.processing))
 const maxRequestBytes=5*1024*1024
 function setPhoto(row,image){
-  const others=rows.value.reduce((sum,r)=>sum+(r===row?0:r.image?.length||0),0)
-  if(image&&image.length+others>maxRequestBytes)return ElMessage.warning('本批图片较多，请分批建档或稍后在编辑中补图')
+  const others=rows.value.reduce((sum,r)=>sum+(r===row?0:asList(r.image).join('').length),0)
+  if(image&&asList(image).join('').length+others>maxRequestBytes)return ElMessage.warning('本批图片较多，请分批建档或稍后在编辑中补图')
   row.image=image
 }
 function discard(){
@@ -215,7 +216,7 @@ defineExpose({open})
       <div v-for="{number:n,row:r,item,body,after,errors} in lines" :key="r.key" :data-line="n" class="batch-line">
         <template v-if="review">
           <div class="batch-review">
-            <b><el-image v-if="create&&body.image" :src="body.image" fit="contain" :alt="body.name+'图片预览'" :preview-src-list="[body.image]" preview-teleported hide-on-click-modal :z-index="4000"/>{{n}}. {{create?body.name:item.name}}</b>
+            <b><el-image v-if="create&&body.image" :src="asList(body.image)[0]" fit="contain" :alt="body.name+'图片预览'" :preview-src-list="asList(body.image)" preview-teleported hide-on-click-modal :z-index="4000"/>{{n}}. {{create?body.name:item.name}}</b>
             <strong>{{create?'期初 ':incoming?'+':'−'}}{{fmt(r.quantity)}}</strong>
             <small v-if="create">{{[body.category,body.for_prize?'可作奖品':'日常使用',body.note].filter(Boolean).join(' · ')}}</small>
             <small v-else>实存 {{fmt(item.on_hand)}} → {{fmt(after.onHand)}} · 预留 {{fmt(item.reserved)}} · 可用 {{fmt(after.available)}} · {{[body.party,body.note].filter(Boolean).join(' · ')}}</small>
@@ -348,6 +349,7 @@ defineExpose({open})
 .batch-review small {grid-column:1/-1}
 .batch-review strong {color:#0e54dc}
 .batch-review b {display:flex;align-items:center;gap:9px;min-width:0}
+.line-photo{min-width:0}
 .batch-review .el-image {flex:none;width:42px;height:42px;border-radius:6px;background:#f1f6ff}
 @media(max-width:855px){
   .batch-grid,.batch-grid.creating {grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 9px}

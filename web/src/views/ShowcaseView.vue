@@ -10,6 +10,7 @@ import { useStock } from '../api/useStock.js'
 import { useShopImages } from '../api/shopImages.js'
 import { fmt } from '../domain.js'
 import { matchesShop, shopCategories } from '../shop.js'
+import { photoKeys } from '../gallery.js'
 import ItemPhoto from '../components/ItemPhoto.vue'
 import ShopShare from '../components/ShopShare.vue'
 import ShopInbox from '../components/ShopInbox.vue'
@@ -46,7 +47,7 @@ const settings=ref()
 const families=computed(()=>new Map(groupProducts(all.value,'shop_category').flatMap(g=>g.variants.map(v=>[v.id,g]))))
 function configure(item){
   const family=families.value.get(item.id??item.variants[0].id)
-  fetchImages(family.variants)
+  fetchImages([...family.variants,...rows.value])
   settings.value.open(family)
 }
 const openedKey=ref(null)
@@ -80,9 +81,8 @@ async function save(){
   if(!form.category?.trim()||form.category.trim()==='全部'||form.category.trim().length>20)return ElMessage.warning('请填写 1 至 20 字的橱窗分类')
   busy.value=true
   try{
-    const {data}=await api.post('/inventory/shop/configure',{itemId:form.id,revision:form.revision,
+    await api.post('/inventory/shop/configure',{itemId:form.id,revision:form.revision,
       category:form.category.trim(),enabled:form.enabled,listed:form.listed,image:form.image})
-    if(data.image_key&&form.image)images[data.image_key]=form.image
     editor.value=false
     ElMessage.success('已保存图片和橱窗设置')
     await load()
@@ -175,7 +175,7 @@ async function save(){
     <el-dialog v-model="editor" title="图片与橱窗设置" width="460px" destroy-on-close @closed="!editor&&(form.image=undefined)" align-center :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting">
       <h3>{{form.name}}</h3>
       <p class="admin-hint">可用 {{form.available}}</p>
-      <ItemPhoto class="showcase-photo" v-model="form.image" :current="images[form.image_key]" :has-image="!!form.image_key"
+      <ItemPhoto class="showcase-photo" v-model="form.image" :current="photoKeys(form).map(k=>images[k])"
         :failed="photoError" :disabled="busy" @processing="converting=$event"/>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="橱窗分类">

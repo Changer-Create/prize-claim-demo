@@ -1,13 +1,15 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, Close, Document, Picture, Refresh, Search } from '@element-plus/icons-vue'
+import { Check, Close, Document, Refresh, Search } from '@element-plus/icons-vue'
 import { api, errorMessage } from '../api/client.js'
 import { useShopImages } from '../api/shopImages.js'
 import { fmt, when } from '../domain.js'
 import { buttonLabel, newReceipt, cardsFor, categoriesFor, previewCatalog, mayApply, receiptKey, receipts, shopStates } from '../shop.js'
 
 import { matching, pickOptions, labelOf } from '../products.js'
+import ShopGallery from '../components/ShopGallery.vue'
+import { galleryFor } from '../gallery.js'
 import VariantPicker from '../components/VariantPicker.vue'
 
 // Only the authenticated management page mounts this component with adminPreview.
@@ -90,14 +92,15 @@ watch([keyword,category,onlyAvailable],()=>{
 const active=computed(()=>preview.value)
 const pool=computed(()=>active.value?matching(active.value.variants,picks.value):[])
 const variant=computed(()=>pool.value.length===1?pool.value[0]:null)
-const picture=computed(()=>pool.value.find(i=>i.image_key)?.image_key||
-  active.value?.variants.find(i=>i.image_key&&i.color===picks.value.color)?.image_key||
-  (picks.value.color==null?active.value?.image_key:null))
+const initialPhoto=ref()
+const photos=computed(()=>galleryFor(pool.value))
 function pick(k,value){
+  initialPhoto.value=undefined
   picks.value=pickOptions(active.value,picks.value,k,value)
   formError.value=''
 }
-function inspect(card){
+function inspect(card,key){
+  initialPhoto.value=key
   picks.value=pickOptions(card)
   preview.value=card
 }
@@ -262,11 +265,8 @@ async function showRecords(){
               <input type="checkbox" :aria-label="'勾选'+card.title" :checked="checked.has(card.key)"
                 :disabled="loading||(!checked.has(card.key)&&!mayApply(card))" @change="toggle(card)"/>
             </label>
-            <button type="button" class="product-photo" :aria-label="'查看'+card.title" @click="inspect(card)">
-              <img v-if="images[card.image_key]" :src="images[card.image_key]" :alt="card.title" loading="lazy" decoding="async"/>
-              <span v-else-if="!card.image_key||photoError" class="no-photo"><Picture/>{{card.image_key?'图片加载失败':'暂无图片'}}</span>
-              <span v-else class="waiting"></span>
-            </button>
+            <ShopGallery class="product-photo" :photos="galleryFor(card.variants)" :images="images" :title="card.title"
+              :paused="!!preview||selecting||multi||recordOpen||!!applied" :failed="photoError" @open="inspect(card,$event)"/>
             <h2 :title="card.title" @click="inspect(card)"><button @click.stop="inspect(card)">{{card.variants.length===1?card.variants[0].name:card.title}}</button></h2>
             <p class="variation-summary" v-if="card.variants.length>1">{{card.summary}}</p>
             <div class="product-foot">
@@ -290,10 +290,7 @@ async function showRecords(){
 
     <el-dialog :append-to-body="adminPreview" :model-value="!!preview" :width="phonePreview?'366px':'530px'" title="商品详情" align-center @close="preview=null">
       <template v-if="preview">
-        <div class="zoom-image">
-          <img v-if="images[picture]" :src="images[picture]" :alt="preview.title"/>
-          <span v-else>{{picture?'图片暂未加载':'暂无图片'}}</span>
-        </div>
+        <ShopGallery large :photos="photos" :images="images" :title="preview.title" :initial="initialPhoto" :failed="photoError"/>
         <h3 class="zoom-name">{{preview.title}}</h3>
         <VariantPicker v-if="preview.variants.length>1" :group="preview" :picks="picks" @pick="pick"/>
         <p class="picked-info" v-if="variant">{{active.axes.length?labelOf(variant)+' · ':''}}{{mayApply(variant)?'可申领 '+fmt(variant.available):buttonLabel(variant)}}</p>

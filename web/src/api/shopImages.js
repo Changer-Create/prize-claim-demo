@@ -1,4 +1,5 @@
 import { reactive,ref,onBeforeUnmount } from 'vue'
+import { photoKeys } from '../gallery.js'
 import { api } from './client.js'
 
 // A view-local cache, never persisted or shared between private links.
@@ -13,7 +14,7 @@ export function useShopImages(token=null,onDenied=()=>{}) {
   onBeforeUnmount(clear)
   async function fetchImages(items) {
     const serial=++version
-    const keys=[...new Set(items.map(i=>i.image_key).filter(key=>key&&!images[key]))]
+    const keys=[...new Set(items.map(i=>i.image_key).concat(items.flatMap(photoKeys)).filter(key=>key&&!images[key]))]
     failed.value=false
     const path=token===null?'/inventory/shop/images':'/public/shop/images'
     async function worker(){

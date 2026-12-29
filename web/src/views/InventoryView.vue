@@ -10,6 +10,7 @@ import { useShopImages } from '../api/shopImages.js'
 import { useStock } from '../api/useStock.js'
 import { fmt,filterItems,when,stateName } from '../domain.js'
 import { exportBook,exportInventory,readBook,stockRows,inventoryColumns } from '../api/excel.js'
+import { photoKeys } from '../gallery.js'
 import ItemPhoto from '../components/ItemPhoto.vue'
 import StockMove from '../components/StockMove.vue'
 
@@ -24,7 +25,7 @@ const settings=ref()
 const families=computed(()=>new Map(groupProducts(all.value,'category').flatMap(g=>g.variants.map(v=>[v.id,g]))))
 function configure(item){
   const family=families.value.get(item.id??item.variants[0].id)
-  fetchImages(family.variants)
+  fetchImages([...family.variants,...rows.value])
   settings.value.open(family)
 }
 const openedKey=ref(null)
@@ -81,7 +82,7 @@ function openEditor(row) {
   if(!row)return movement.value.open('NEW')
   const {id,revision,name,category,note,for_prize,active,on_hand,reserved,shop_reserved,shop_listed,image_key}=row
   Object.assign(form,{id,revision,name,category,note,for_prize,active,on_hand,reserved,shop_reserved,shop_listed,
-    private_owner_id:row.private_owner_id,image_key,image:undefined,requestId:crypto.randomUUID()})
+    private_owner_id:row.private_owner_id,extra_images:row.extra_images,image_key,image:undefined,requestId:crypto.randomUUID()})
   const {title,spec,color,size}=partsOf(row)
   Object.assign(form,{name:title,spec,color,size,original:name,initial:productName({name:title,spec,color,size})})
   editing.value=true
@@ -97,8 +98,7 @@ async function save(){
     if(name.length>100)return ElMessage.warning('名称、规格、颜色和尺码合计不能超过 100 字')
     if(name!==form.original&&all.value.some(i=>i.id!==id&&variantKey(i.name)===variantKey(name)))
       return ElMessage.warning('同款已有相同的规格、颜色和尺码')
-    const {data}=await api.put('/inventory/items/'+id,{revision,name,category,note,for_prize,active,image,requestId})
-    if(data.image_key&&image)images[data.image_key]=image
+    await api.put('/inventory/items/'+id,{revision,name,category,note,for_prize,active,image,requestId})
     ElMessage.success('物品档案已更新')
     editing.value=false
     if(!form.active)filter.mode='inactive'
@@ -251,7 +251,7 @@ function template() {
     <el-dialog v-model="editing" class="stock-editor" title="编辑物品" width="560px" :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting" destroy-on-close
       @closed="!editing&&(form.image=undefined)">
       <div class="editor-photo">
-        <ItemPhoto v-model="form.image" :current="images[form.image_key]" :has-image="!!form.image_key"
+        <ItemPhoto v-model="form.image" :current="photoKeys(form).map(k=>images[k])"
           :failed="photoError" :disabled="busy" @processing="converting=$event"/>
         <p v-if="form.shop_listed" class="hint">此物品已上架，保存后图片会同步到文创橱窗。</p>
       </div>
@@ -288,7 +288,7 @@ function template() {
     <el-drawer v-model="drawer" title="物品详情" size="min(480px, 100%)">
       <div v-if="detail" class="detail">
         <el-image v-if="images[detail.item.image_key]" class="detail-image" fit="contain" :src="images[detail.item.image_key]"
-          :alt="detail.item.name+'图片预览'" :preview-src-list="[images[detail.item.image_key]]" preview-teleported hide-on-click-modal :z-index="4000"/>
+          :alt="detail.item.name+'图片预览'" :preview-src-list="photoKeys(detail.item).map(k=>images[k]).filter(Boolean)" preview-teleported hide-on-click-modal :z-index="4000"/>
         <h2>{{detail.item.name}}</h2><p>{{detail.item.category||'未分类'}}</p>
         <p v-if="detail.item.note">{{detail.item.note}}</p>
         <div class="balance-bar"><span>实存 {{detail.item.on_hand}}</span><span>预留 {{detail.item.reserved}}</span><span>可用 {{detail.item.available}}</span></div>
@@ -304,7 +304,7 @@ function template() {
         <h3>档案变更</h3>
         <details v-for="c in detail.changes" :key="c.id">
           <summary>{{when(c.created_at)}} · {{c.actor}} {{c.changes.before?'修改':'创建'}}</summary>
-          <p v-if="(c.changes.before?.image_key||null)!==(c.changes.after.image_key||null)">{{c.changes.after.image_key?'更新货品图片':'移除货品图片'}}</p>
+          <p v-if="photoKeys(c.changes.before).join()!==photoKeys(c.changes.after).join()">{{c.changes.after.image_key?'更新货品图片':'移除货品图片'}}</p>
           <template v-for="[key,label] in Object.entries({name:'名称',category:'分类',for_prize:'可作奖品',note:'备注',active:'在用',shop_category:'橱窗分类',shop_enabled:'允许申领',shop_listed:'上架展示'})" :key="key">
             <p v-if="c.changes.before?.[key]!==c.changes.after[key]">{{label}}　{{c.changes.before?.[key]??'—'}} → {{c.changes.after[key]}}</p>
           </template>

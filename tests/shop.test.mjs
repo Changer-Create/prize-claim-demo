@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cardsFor, categoriesFor, previewCatalog, matchesShop, newReceipt, receiptPattern, receipts, buttonLabel, mayApply, sizeOf } from '../web/src/shop.js'
+import {galleryFor,photoKeys} from '../web/src/gallery.js'
 import { kinds,canReverse } from '../web/src/domain.js'
 const shirt=(size,available,enabled=true)=>({id:size,name:'品牌圆领短袖文化衫（女款-蓝色）（'+size+'）',enabled,available,unit:'件',category:'文化衫',image_key:'blue'})
 const items=[shirt('2XL',3),shirt('L',0),shirt('M',2,false),shirt('XL',1),{id:5,name:'徽章',category:'联名周边',enabled:true,available:10,unit:'枚'}]
@@ -68,4 +69,14 @@ test('后台预览只展示在用且已上架的库存，顺序、可用量和�
   assert.equal(cardsFor(result)[0].available,6)
   assert.deepEqual(previewCatalog([]),[])
   assert.deepEqual(previewCatalog([{...row,active:true,shop_listed:true,private_owner_id:7}]),[])
+})
+
+test('橱窗相册保留顺序，同色跨尺码去重，排除未上架和私人图片',()=>{
+  const item={...shirt('M',2),active:true,shop_listed:true,shop_enabled:true,extra_images:['back','detail']}
+  const catalog=previewCatalog([item,{...item,id:2},{...item,shop_listed:false,image_key:'hidden'},
+    {...item,private_owner_id:9,image_key:'private'}])
+  assert.equal(catalog.length,2)
+  assert.deepEqual(galleryFor(catalog),['blue','back','detail'])
+  assert.deepEqual(photoKeys(shirt('L',1)),['blue'])
+  assert.deepEqual(photoKeys(null),[])
 })

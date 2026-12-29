@@ -53,7 +53,7 @@ export function previewCatalog(items) {
     .sort((a,b)=>Number(b.shop_enabled&&b.available>0)-Number(a.shop_enabled&&a.available>0)
       || a.shop_order-b.shop_order || a.id-b.id)
     .map(i=>({id:i.id,name:i.name,unit:i.unit,category:i.shop_category,
-      image_key:i.image_key,available:i.available,enabled:i.shop_enabled}))
+      image_key:i.image_key,...(i.extra_images?.length?{extra_images:i.extra_images}:{}),available:i.available,enabled:i.shop_enabled}))
 }
 
 export function categoriesFor(items) {

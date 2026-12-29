@@ -1,13 +1,14 @@
 <script setup>
 import {computed,ref} from 'vue'
 import {api,report} from '../api/client.js'
+import { photoKeys } from '../gallery.js'
 import ItemPhoto from './ItemPhoto.vue'
 defineProps({images:Object})
 const emit=defineEmits(['saved'])
 const group=ref(),color=ref(null),photo=ref(),listed=ref(),enabled=ref(),busy=ref(false),processing=ref(false)
 const colors=computed(()=>[...new Set(group.value.variants.map(i=>i.color).filter(Boolean))])
 const rows=computed(()=>group.value.variants.filter(i=>color.value===null||i.color===color.value))
-const keys=computed(()=>new Set(rows.value.map(i=>i.image_key)))
+const keys=computed(()=>new Set(rows.value.map(i=>photoKeys(i).join())))
 const changed=computed(()=>[photo,listed,enabled].some(v=>v.value!==undefined))
 function scope(value){
   color.value=value
@@ -40,8 +41,8 @@ async function save(){
           :disabled="busy||processing||changed" @click="scope(c)">{{c??'全部颜色'}}</button>
       </div>
       <p>将应用到{{color||'整款'}}的全部 {{rows.length}} 个规格，含筛选隐藏的规格。已上架 {{rows.filter(i=>i.shop_listed).length}} 个。</p>
-      <ItemPhoto v-model="photo" :current="keys.size===1?images[rows[0].image_key]:undefined"
-        :has-image="keys.size===1&&!!rows[0].image_key" :label="color||group.title" :disabled="busy" @processing="processing=$event"/>
+      <p v-if="keys.size>1">当前各规格图片不同，上传后将统一替换。</p>
+      <ItemPhoto v-model="photo" :current="keys.size===1?photoKeys(rows[0]).map(k=>images[k]):[]" :label="color||group.title" :disabled="busy" @processing="processing=$event"/>
       <p v-if="photo!==undefined">保存后将{{photo===null?'移除':'替换'}}所选范围的全部图片，包括已单独设置的图片。</p>
       <p v-else>未更换图片时保留原图。可先设置整款，再按颜色单独上传。</p>
       <template v-if="!rows[0].private_owner_id">
