@@ -14,7 +14,7 @@ function hint(rows){
 <template>
   <div class="variant-picker">
     <fieldset v-for="{k,label,options} in steps" :key="k" :disabled="locked">
-      <legend>{{label}}</legend>
+      <legend>{{k==='spec'?'款式 / 规格':label}}</legend>
       <div class="options">
         <button v-for="{value,rows} in options" :key="value" type="button"
           :aria-pressed="picks[k]===value" :disabled="request&&!rows.some(mayApply)"

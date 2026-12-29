@@ -82,7 +82,6 @@
 .request-form .amount .el-input-number {width:148px}
 .amount :deep(.el-input__inner) {text-align:center}
 .selection {padding:10px;background:#f3f7ff;align-items:center;border-radius:12px;overflow-wrap:anywhere}
-.selection img {width:68px;height:60px;object-fit:contain}
 .selection b {font-size:15px}
 .selection p {margin-top:4px;color:#155af4}
 .request-form fieldset {min-width:0;padding:0;margin:0;border:0}
@@ -214,7 +213,7 @@
 .order-item{display:grid;gap:10px;border:1px solid #dae5f4;border-radius:14px;padding:12px;min-width:0}
 .order-item button,.order-summary button{color:#095df8;font-weight:600}
 .order-item .selection button{margin-left:auto;flex:none;color:#687f99}
-.order-item .selection img{width:46px;height:46px}
+.order-item .line-gallery{height:clamp(120px,19dvh,180px)}
 .order-item .selection .form-error{color:#b73324}
 .my-requests strong{display:block}
 @container shop-catalog (max-width:760px){

@@ -1,3 +1,4 @@
+import {galleryFor} from '../web/src/gallery.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {groupProducts,partsOf,pickOptions,matching,productName} from '../web/src/products.js'
@@ -52,4 +53,19 @@ test('旧组合名和新分栏建档不能创建重复规格',()=>{
   const row=newLine('NEW',{name:'圆领短袖',spec:'女款',color:'蓝色',size:'L'})
   assert.equal(checkBatch({mode:'NEW',items,rows:[row]}).invalid.length,1)
   assert.equal(checkBatch({mode:'NEW',items,rows:[{...row,size:'M'}]}).invalid.length,0)
+})
+
+test('按款式和颜色限定配图范围，同款各尺码共享相册且不会借用其他款式的图',()=>{
+  const [group]=cardsFor(previewCatalog([...items,product(5,'（男款-红色）（L）')]))
+  const select=picks=>matching(group.variants,picks)
+  assert.deepEqual(select({spec:'女款',color:null}).map(v=>v.id).sort(),[2,3,4])
+  assert.deepEqual(select({spec:null,color:'蓝色'}).map(v=>v.id).sort(),[1,2,3])
+  const blue=select({spec:'女款',color:'蓝色'})
+  assert.deepEqual(blue.map(v=>v.id),[2,3])
+  for(const row of blue)Object.assign(row,{image_key:'front',extra_images:['back']})
+  assert.deepEqual(galleryFor(blue),['front','back'])
+  assert.deepEqual(galleryFor(select({spec:'男款',color:'蓝色'})),['pic1'])
+  assert.deepEqual(galleryFor(select({spec:'女款',color:'红色'})),['pic4'])
+  blue[0].image_key=null
+  assert.deepEqual(galleryFor(select({spec:'女款',color:'蓝色',size:'S'})),[])
 })

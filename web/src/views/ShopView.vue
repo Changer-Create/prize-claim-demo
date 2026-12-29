@@ -113,8 +113,7 @@ const lines=computed(()=>draft.value.map(line=>{
   const options=group?matching(group.variants,line.picks):[]
   const item=options.length===1?options[0]:null
   const stale=!group||(line.id!=null&&(item?.id!==line.id||item.name!==line.name))
-  const photo=options.find(v=>v.image_key)?.image_key
-  return {line,group,item,stale,photo}
+  return {line,group,item,stale,pictures:stale?[]:galleryFor(options)}
 }))
 const total=computed(()=>draft.value.reduce((a,l)=>a+(l.qty||0),0))
 function setOptions(line,group,values){
@@ -304,9 +303,8 @@ async function showRecords(){
       :show-close="!submitting" :close-on-click-modal="false" :close-on-press-escape="!submitting" @close="selecting=false">
       <form v-if="selecting" class="request-form" @submit.prevent="submit">
         <div class="order-summary"><b>共 {{checked.size}} 款 · {{total}} 件</b><button type="button" :disabled="submitting" @click="addMore">＋ 继续选商品</button></div>
-        <section class="order-item" v-for="({line,group,item,stale,photo},index) in lines" :key="line.uid">
+        <section class="order-item" v-for="({line,group,item,stale,pictures},index) in lines" :key="line.uid">
           <div class="selection">
-            <img v-if="images[photo]" :src="images[photo]" alt=""/>
             <div><b>{{line.title}}</b>
               <p v-if="stale" class="form-error">商品已变化，请重新选择或移除</p>
               <p v-else-if="item">{{labelOf(item)}} · {{mayApply(item)?'可申领 '+fmt(item.available):buttonLabel(item)}}</p>
@@ -314,6 +312,8 @@ async function showRecords(){
             </div>
             <button type="button" :disabled="submitting" @click="removeLine(index)">移除</button>
           </div>
+          <ShopGallery v-if="group?.image_key" class="line-gallery" large :photos="pictures" :images="images"
+            :title="[line.title,line.picks.spec,line.picks.color].filter(Boolean).join(' · ')" :failed="photoError"/>
           <VariantPicker v-if="group?.variants.length>1" :group="group" :picks="line.picks" request :locked="submitting"
             @pick="(k,v)=>setOptions(line,group,pickOptions(group,line.picks,k,v))"/>
           <label class="amount">申领数量
