@@ -30,6 +30,10 @@ async function saveUser() {
   if (userForm.username.trim().length<3) return ElMessage.warning('账号至少 3 个字符')
   if (userForm.password && userForm.password.length<10) return ElMessage.warning('密码至少 10 个字符')
   if (!editingId.value && !userForm.password) return ElMessage.warning('请设置初始密码')
+  if(editingId.value && userForm.role==='STAFF' && users.value.find(u=>u.id===editingId.value)?.role==='ADMIN'){
+    try{await ElMessageBox.confirm('改为工作人员后，该账号名下的全部智能体密钥将永久失效。','确认变更角色？',{confirmButtonText:'确认变更',cancelButtonText:'取消',type:'warning'})}
+    catch{return}
+  }
   saving.value = true
   try {
     const path = `/users${editingId.value ? `/${editingId.value}` : ''}`
@@ -41,9 +45,20 @@ async function saveUser() {
   finally { saving.value = false }
 }
 
+async function toggleStatus(row) {
+  const action=row.disabled?'恢复':'停用'
+  try {
+    const explanation=row.disabled?'恢复登录后，已失效的智能体密钥不会恢复。':'现有登录将失效，名下所有智能体密钥将永久停用。'
+    await ElMessageBox.confirm('确认'+action+'账号「'+row.username+'」？'+explanation,action+'账号',{type:'warning',confirmButtonText:action,cancelButtonText:'取消'})
+    await api.post('/inventory/account-status',{id:row.id,disabled:!row.disabled})
+    ElMessage.success('已'+action+'账号')
+    await load()
+  } catch(e) { if(e!=='cancel'&&e!=='close')ElMessage.error(errorMessage(e)) }
+}
+
 async function removeUser(row) {
   try {
-    await ElMessageBox.confirm(`确认删除账号“${row.username}”吗？删除后该账号将立即失去访问权限。`, '删除账号', { type: 'warning' })
+    await ElMessageBox.confirm(`确认删除账号“${row.username}”吗？删除后该账号和名下所有智能体将立即失效，历史日志保留。`, '删除账号', { type: 'warning' })
     await api.delete(`/users/${row.id}`)
     ElMessage.success('账号已删除')
     await load()
@@ -84,11 +99,11 @@ onMounted(load)
         <table class="simple-table mobile-rows accounts-list">
           <thead><tr><th>显示名称 / 账号</th><th>账号类型</th><th>权限说明</th><th>操作</th></tr></thead>
           <tbody><tr v-for="row in users" :key="row.id">
-            <td><b>{{row.display_name}}</b><small>{{row.username}}</small></td>
+            <td><b>{{row.display_name}}</b><small>{{row.username}}</small><span class="chip neutral" v-if="row.disabled">已停用</span></td>
             <td><span class="chip" :class="row.role==='STAFF'?'neutral':'plus'">{{roleLabels[row.role]}}</span></td>
-            <td>{{row.role==='SUPER_ADMIN'?'全部权限及账号管理':row.role==='ADMIN'?'库存、活动、名单、核销和卡券管理':'扫码和现场核销'}}</td>
+            <td>{{row.role==='SUPER_ADMIN'?'全部权限及账号管理':row.role==='ADMIN'?'库存、活动、名单、核销、卡券和本人智能体管理':'扫码和现场核销'}}</td>
             <td class="row-actions">
-              <template v-if="row.role!=='SUPER_ADMIN'"><button @click="openUser(row)">编辑</button><button class="danger" @click="removeUser(row)">删除</button></template>
+              <template v-if="row.role!=='SUPER_ADMIN'"><button @click="openUser(row)">编辑</button><button @click="toggleStatus(row)">{{row.disabled?'恢复':'停用'}}</button><button class="danger" @click="removeUser(row)">删除</button></template>
               <span v-else>唯一账号</span>
             </td>
           </tr></tbody>

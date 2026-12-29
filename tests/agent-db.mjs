@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {handler} from '../supabase/functions/inventory-agent/gateway.mjs'
 
-export async function testAgents({pool,owner,call,admin,post,postItem,getItem,balance}){
+export async function testAgents({pool,owner,call,admin,staff,uid,rpc,del,post,postItem,getItem,balance}){
   const endpoint='/inventory/agents'
   await call('', 'POST',endpoint,{action:'list'},401)
-  await call(admin,'POST',endpoint,{action:'list'},403)
+  await call(staff,'POST',endpoint,{action:'list'},403)
   const manage=(action,p={},code)=>post(endpoint,{action,...p},code)
   const access=await owner.query("select has_function_privilege('anon','public.inventory_agent_rpc(text,text,jsonb)','execute') or has_function_privilege('authenticated','public.inventory_agent_rpc(text,text,jsonb)','execute') as bad")
   assert.equal(access.rows[0].bad,false)
@@ -68,4 +68,66 @@ export async function testAgents({pool,owner,call,admin,post,postItem,getItem,ba
   assert(!JSON.stringify(log).includes(rotated.key))
   await balance(b,3,0)
   console.log('PASS agent REST/MCP, grants, private scope, concurrent retries, rotation, audit and revocation')
+  // Two managers, multiple independent keys, and the same shared stock.
+  const asManager=(session,action,args={},status)=>call(session,'POST',endpoint,{action,...args},status)
+  const second=await post('/users',{username:'second_mgr',role:'ADMIN',displayName:'经理乙',password:uid})
+  const login=async(status=200)=>call('','POST','/auth/login',{username:'second_mgr',password:uid},status)
+  let token=(await login()).token
+  const issue=(session,name)=>asManager(session,'create',{...config,name,grants:['stock','ledger','in','out']})
+  const alpha=await issue(admin,'同名助手'), beta=await issue(admin,'甲的另一助手')
+  const other=await issue(token,'同名助手'), spare=await issue(token,'乙的另一助手')
+  const mine=(await asManager(admin,'list')).agents
+  assert.deepEqual(mine.map(a=>a.id),[beta.id,alpha.id])
+  assert(mine.every(a=>a.mine))
+  assert.deepEqual((await asManager(token,'list')).agents.map(a=>a.id),[spare.id,other.id])
+  const cross={id:other.id,revision:1}
+  await asManager(admin,'edit',{...config,...cross},409)
+  await asManager(admin,'revoke',cross,409)
+  await asManager(admin,'rotate',{...cross,days:3},409)
+  assert.deepEqual((await asManager(admin,'logs',{id:other.id})).logs,[])
+  assert((await manage('list')).agents.some(a=>a.id===other.id&&!a.mine&&a.owner_name.includes('经理乙')))
+  await manage('rotate',{...cross,days:3},409)
+  await manage('edit',{...edit,...cross,itemIds:[b.id]},409)
+  await asManager(token,'create',{...config,scope:'selected',itemIds:[b.id]},409)
+  await asManager(token,'edit',{...edit,...cross,itemIds:[b.id]},409)
+  for(const op of ['stock','ledger'])assert.deepEqual((await api(other.key,'v1/'+op,{itemId:b.id})).items,[])
+  await api(other.key,'v1/out',{...out,itemId:b.id},403)
+  await api(other.key,'v1/out',{...out,requestId:randomUUID(),revision:(await getItem(a)).revision})
+  const latest=(await api(other.key,'v1/ledger',{itemId:a.id,limit:1})).items[0]
+  assert(latest.actor.includes('经理乙')&&latest.actor.includes('同名助手'))
+  await manage('edit',{...config,...cross})
+  await api(other.key,'v1/out',out,403)
+  await manage('revoke',{id:spare.id,revision:1})
+  await api(spare.key,'v1/stock',{},401)
+  await api(other.key,'v1/stock')
+  const state='/inventory/account-status'
+  await call(admin,'POST',state,{id:second.id,disabled:true},403)
+  await post(state,{id:second.id,disabled:true})
+  await login(401)
+  await asManager(token,'list',{},401)
+  await api(other.key,'v1/stock',{},401)
+  await post(state,{id:second.id,disabled:false})
+  await api(other.key,'v1/stock',{},401)
+  token=(await login()).token
+  const demoted=await issue(token,'降级验证')
+  const role=role=>rpc('PUT','/users/'+second.id,{role,username:'second_mgr',displayName:'经理乙'})
+  await role('STAFF')
+  await api(demoted.key,'v1/stock',{},401)
+  await asManager((await login()).token,'list',{},403)
+  await role('ADMIN')
+  await api(demoted.key,'v1/stock',{},401)
+  token=(await login()).token
+  const deleted=await issue(token,'删除验证')
+  await del('/users/'+second.id)
+  await api(deleted.key,'v1/stock',{},401)
+  const deletedLog=(await manage('logs',{id:deleted.id})).logs
+  assert.equal(deletedLog[0].operation,'owner_deleted')
+  assert(deletedLog[0].owner_name.includes('经理乙'))
+  const replacement=await post('/users',{username:'second_mgr',role:'ADMIN',displayName:'重名',password:uid})
+  assert.deepEqual((await asManager((await login()).token,'list')).agents,[])
+  await del('/users/'+replacement.id)
+  await api(alpha.key,'v1/stock')
+  await api(beta.key,'v1/stock')
+  await balance(b,3,0)
+  console.log('PASS multi-owner isolation, real actor, supervision, disable, downgrade, deletion and username reuse')
 }

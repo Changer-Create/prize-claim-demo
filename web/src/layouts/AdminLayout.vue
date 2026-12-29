@@ -10,7 +10,7 @@ const route = useRoute(), router=useRouter(), me=user()
 const sections = [
   {title:'库存管理', links:[['dashboard','库存概览',DataAnalysis],['inventory','物品库存',Box],['showcase','文创橱窗',Shop],['ledger','出入库流水',Switch]]},
   {title:'活动与发放', links:[['activities','活动管理',Calendar],['winners','中奖名单',Present],['stocks','活动预留',Layers],['claims','领取记录',List],['reconciliation','自动对账中心',Checked],['mailing','邮寄登记',Van],['cards','京东卡管理',CreditCard],['/staff/scan','现场核销',FullScreen]]},
-  ...(me.role==='SUPER_ADMIN' ? [{title:'系统',links:[['accounts','账号管理',User],['agents','开放平台',Connection]]}] : [])
+  {title:'系统',links:[...(me.role==='SUPER_ADMIN'?[['accounts','账号管理',User]]:[]),['agents','开放平台',Connection]]}
 ]
 const group=computed(()=>sections.find(s=>s.links.some(l=>l[1]===route.meta.title))?.title)
 const showMenu=ref(false), collapsed=ref(false), refreshKey=ref(0)

@@ -20,7 +20,7 @@ const routes = [
       { path: 'reconciliation', component: () => import('./views/ReconciliationView.vue'), meta:{title:'自动对账中心',event:true} },
       { path: 'claims', component: () => import('./views/ClaimsView.vue'), meta:{title:'领取记录',event:true} },
       { path: 'cards', component: () => import('./views/CardsView.vue'), meta:{title:'京东卡管理'} },
-      { path: 'agents', component: () => import('./views/AgentsView.vue'), meta:{title:'开放平台',super:true} },
+      { path: 'agents', component: () => import('./views/AgentsView.vue'), meta:{title:'开放平台'} },
       { path: 'accounts', component: () => import('./views/AccountsView.vue'), meta:{title:'账号管理',super:true} },
       { path: 'records', redirect:'/admin/winners' }
     ]

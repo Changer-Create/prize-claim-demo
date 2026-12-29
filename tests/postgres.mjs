@@ -360,7 +360,7 @@ async function verify() {
   await testShop({owner,post,postItem,putItem,getItem,balance,race,call,staffCall,admin,event,win,winner,edit,move,get,pub,ledger})
   await testMailing({owner,post,get,call,staffCall,admin,pub,race})
   await testPrivateStock({get,post,move,putItem,postItem,getItem,balance,admin,staffCall,call,pub,event,win,winner})
-  await testAgents({pool,owner,call,admin,post,postItem,getItem,balance})
+  await testAgents({pool,owner,call,admin,staff,uid,rpc,del,post,postItem,getItem,balance})
   const sums=await owner.query(`select i.sku from inventory.items i where i.on_hand<>coalesce(
     (select sum(delta) from inventory.movements m where m.item_id=i.id),0) or i.reserved<>coalesce(
     (select sum(reserved_delta) from inventory.movements m where m.item_id=i.id),0) or i.shop_reserved<>coalesce(
