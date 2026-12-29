@@ -1,5 +1,6 @@
 <script setup>
 import { groupProducts, partsOf, productName, variantKey } from '../products.js'
+import ProductSettings from '../components/ProductSettings.vue'
 import VariantList from '../components/VariantList.vue'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
@@ -19,6 +20,13 @@ const categories=computed(()=>[...new Set(all.value.map(i=>i.category).filter(Bo
 const filtered=computed(()=>filterItems(all.value,filter))
 const page=ref(1),pageSize=20
 const products=computed(()=>groupProducts(filtered.value,'category'))
+const settings=ref()
+const families=computed(()=>new Map(groupProducts(all.value,'category').flatMap(g=>g.variants.map(v=>[v.id,g]))))
+function configure(item){
+  const family=families.value.get(item.id??item.variants[0].id)
+  fetchImages(family.variants)
+  settings.value.open(family)
+}
 const openedKey=ref(null)
 const opened=computed(()=>products.value.find(g=>g.key===openedKey.value))
 const pageGroups=computed(()=>products.value.slice((page.value-1)*pageSize,page.value*pageSize))
@@ -199,7 +207,7 @@ function template() {
                 <td><span class="chip neutral">{{i.variants[0].private_owner_id?'仅自己可见':!i.variants[0].active?'已停用':i.variants.every(v=>v.for_prize)?'可作奖品':i.variants.some(v=>v.for_prize)?'多种用途':'日常使用'}}</span></td>
                 <td>{{fmt(i.on_hand)}}</td><td>{{fmt(i.reserved)}}</td>
                 <td><b :class="{minus:!i.available}">{{fmt(i.available)}}</b></td>
-                <td class="row-actions"><button :aria-label="i.title+' 管理规格'" @click="openedKey=i.key">管理规格 ({{i.variants.length}})</button></td>
+                <td class="row-actions"><button class="name-link" @click="configure(i)">统一设置</button> <button :aria-label="i.title+' 管理规格'" @click="openedKey=i.key">管理规格 ({{i.variants.length}})</button></td>
               </template>
               <template v-else>
               <td><div class="stock-pick">
@@ -222,7 +230,7 @@ function template() {
                   <button @click="movement.open('COUNT',i)">盘点</button>
                 </template>
                 <button v-if="i.active&&!i.private_owner_id" @click="addOption({title:i.title,category:i.category,variants:[i]})">新增规格</button>
-                <button @click="openEditor(i)">编辑</button><button @click="view(i.id)">详情</button>
+                <button v-if="families.get(i.id)?.variants.length>1" class="name-link" @click="configure(i)">统一设置</button> <button @click="openEditor(i)">编辑</button><button @click="view(i.id)">详情</button>
               </td>
               </template>
             </tr>
@@ -236,6 +244,7 @@ function template() {
       </div>
       <el-pagination v-if="products.length>pageSize" v-model:current-page="page" :page-size="pageSize" :total="products.length" layout="prev,pager,next"/>
     </div>
+    <ProductSettings ref="settings" :images="images" @saved="load"/>
     <VariantList :group="opened" :selection="selection" :images="images" @close="openedKey=null"
       @toggle="toggleOne" @move="(mode,item)=>movement.open(mode,item)" @add="addOption" @edit="openEditor" @detail="view"/>
     <StockMove ref="movement" :items="all" @saved="saved"/>

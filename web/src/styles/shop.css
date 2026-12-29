@@ -207,3 +207,23 @@
 }
 .variation-summary,.picked-info {font-size:14px;color:#51688a;margin:0 7px 12px;overflow-wrap:anywhere}
 .picked-info {color:#155af4;font-weight:600}
+.batch-toggle{margin-left:auto;flex:none;border:1px solid #9cbfff;border-radius:10px;padding:9px 14px;font-weight:600;color:#0756d6;background:white}
+.batch-toggle[aria-pressed=true]{color:white;background:#095df8}
+.product{position:relative}
+.product.chosen{outline:2px solid #095df8}
+.pick-card{position:absolute;inset:0;z-index:1;cursor:pointer;padding:10px;border-radius:inherit}
+.pick-card input{cursor:pointer;accent-color:#095df8;width:23px;height:23px;box-shadow:0 1px 6px #10366733}
+.order-bar,.order-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.order-bar{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;background:white;box-shadow:0 5px 30px #12357130;border-radius:16px;padding:12px 18px;margin:18px auto 0;width:min(92%,560px)}
+.order-bar .apply{min-height:40px;padding-inline:24px}
+.order-item{display:grid;gap:10px;border:1px solid #dae5f4;border-radius:14px;padding:12px;min-width:0}
+.order-item button,.order-summary button{color:#095df8;font-weight:600}
+.order-item .selection button{margin-left:auto;flex:none;color:#687f99}
+.order-item .selection img{width:46px;height:46px}
+.order-item .selection .form-error{color:#b73324}
+.my-requests strong{display:block}
+@container shop-catalog (max-width:760px){
+  .shop-filters{flex-wrap:wrap;row-gap:2px;padding-bottom:8px}
+  .category-tabs{width:100%}
+  .batch-toggle{margin-left:0;font-size:14px;padding:7px 13px}
+}

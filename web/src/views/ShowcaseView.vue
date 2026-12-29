@@ -1,5 +1,6 @@
 <script setup>
 import { groupProducts } from '../products.js'
+import ProductSettings from '../components/ProductSettings.vue'
 import VariantList from '../components/VariantList.vue'
 import { computed, defineAsyncComponent, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
@@ -41,6 +42,13 @@ const filtered=computed(()=>all.value.filter(i=>
     .sort((a,b)=>Number(b.shop_listed)-Number(a.shop_listed)||a.shop_order-b.shop_order||a.id-b.id))
 const page=ref(1), pageSize=20
 const products=computed(()=>groupProducts(filtered.value,'shop_category'))
+const settings=ref()
+const families=computed(()=>new Map(groupProducts(all.value,'shop_category').flatMap(g=>g.variants.map(v=>[v.id,g]))))
+function configure(item){
+  const family=families.value.get(item.id??item.variants[0].id)
+  fetchImages(family.variants)
+  settings.value.open(family)
+}
 const openedKey=ref(null)
 const opened=computed(()=>products.value.find(g=>g.key===openedKey.value))
 const pageGroups=computed(()=>products.value.slice((page.value-1)*pageSize,page.value*pageSize))
@@ -123,7 +131,7 @@ async function save(){
                 <td>{{i.category}}</td><td><b>{{fmt(i.available)}}</b></td><td>{{fmt(i.shop_reserved)}}</td>
                 <td><span :class="{visible:i.listed}">{{!i.listed?'未上架':i.listed===i.variants.length?'已上架':'部分上架'}}</span>
                   <small>{{i.listed}} / {{i.variants.length}} 个规格</small></td>
-                <td><button class="name-link" @click="openedKey=i.key">管理规格</button></td>
+                <td><button class="name-link" @click="configure(i)">统一设置</button> <button class="name-link" @click="openedKey=i.key">管理规格</button></td>
               </template>
               <template v-else>
               <td><button class="goods-cell name-link" @click="open(i)">
@@ -132,7 +140,7 @@ async function save(){
               <td>{{i.shop_category}}</td><td><b>{{fmt(i.available)}}</b></td><td>{{fmt(i.shop_reserved)}}</td>
               <td><span :class="{visible:i.shop_listed}">{{!i.active?'已停用':i.shop_listed?'已上架':'未上架'}}</span>
                 <small v-if="i.shop_listed">{{!i.shop_enabled?'暂停申领':i.available>0?'允许申领':'已领完'}}</small></td>
-              <td><button class="name-link" @click="open(i)">图片与设置</button></td>
+              <td><button v-if="families.get(i.id)?.variants.length>1" class="name-link" @click="configure(i)">统一设置</button> <button class="name-link" @click="open(i)">图片与设置</button></td>
               </template>
             </tr></tbody>
           </table>
@@ -162,6 +170,7 @@ async function save(){
       </div>
     </el-dialog>
 
+    <ProductSettings ref="settings" :images="images" @saved="load"/>
     <VariantList :group="opened" shop :images="images" @close="openedKey=null" @edit="open"/>
     <el-dialog v-model="editor" title="图片与橱窗设置" width="460px" destroy-on-close @closed="!editor&&(form.image=undefined)" align-center :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting">
       <h3>{{form.name}}</h3>

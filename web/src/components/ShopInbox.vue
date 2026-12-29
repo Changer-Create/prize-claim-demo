@@ -43,15 +43,17 @@ watch(page,load)
 onMounted(load)
 onBeforeUnmount(()=>{clearTimeout(delay);serial++})
 defineExpose({load})
+const details=row=>row.lines||[row]
+const blocked=row=>details(row).some(l=>!l.enabled||l.available<l.quantity)
 async function decide(row,action){
   if(busy.value)return
   const [title,message,success]=actions[action]
   busy.value=true
   try{
-    await ElMessageBox.confirm('#'+row.id+' · '+row.department+' / '+row.applicant+' · '+row.item_name+' × '+row.quantity+'。'+message,title+'？',{
+    await ElMessageBox.confirm('#'+row.id+' · '+row.department+' / '+row.applicant+' · '+details(row).map(l=>l.item_name+' × '+l.quantity).join('、')+'。'+message,title+'？',{
       confirmButtonText:title,cancelButtonText:'返回',type:['REJECT','CANCEL','ISSUE'].includes(action)?'warning':'info'
     })
-    await api.post('/inventory/shop/review',{id:row.id,action})
+    await api.post('/inventory/shop/review',{id:row.id,action,lineCount:details(row).length})
     ElMessage.success(success)
   } catch(e) {
     if(e==='cancel'||e==='close')return
@@ -79,18 +81,20 @@ async function decide(row,action){
         </div>
         <div class="request-detail">
           <div class="request-text">
-            <h3>{{r.item_name}} × {{r.quantity}}</h3>
+            <div v-for="(line,i) in details(r)" :key="i" class="review-line">
+              <h3>{{line.item_name}} × {{line.quantity}}</h3>
+              <small v-if="r.status==='PENDING'" :class="{minus:blocked(line)}">
+                {{!line.enabled?'货品已下架或暂停申领':('可用 '+line.available+(line.available<line.quantity?'，库存不足':''))}}
+              </small>
+            </div>
             <p><b>{{r.applicant}}</b> · {{r.department}}</p><p class="why">{{r.reason}}</p>
-            <small v-if="r.status==='PENDING'" :class="{minus:!r.enabled||r.available<r.quantity}">
-              {{!r.enabled?'货品已下架或暂停申领':('可用 '+r.available+(r.available<r.quantity?'，库存不足':''))}}
-            </small>
             <small v-if="r.reviewed_at">{{r.status==='REJECTED'?'拒绝':'审批通过'}} · {{r.reviewer}} · {{when(r.reviewed_at)}}</small>
             <small v-if="r.closed_at">{{r.status==='CANCELLED'?'撤销':'发放'}} · {{r.closer}} · {{when(r.closed_at)}}</small>
           </div>
           <div class="actions">
             <template v-if="r.status==='PENDING'">
               <el-button :disabled="busy" @click="decide(r,'REJECT')">拒绝</el-button>
-              <el-button type="primary" :disabled="busy||!r.enabled||r.available<r.quantity" @click="decide(r,'APPROVE')">通过并预留</el-button>
+              <el-button type="primary" :disabled="busy||blocked(r)" @click="decide(r,'APPROVE')">通过并预留</el-button>
             </template>
             <template v-if="r.status==='APPROVED'">
               <el-button :disabled="busy" @click="decide(r,'CANCEL')">撤销预留</el-button>
@@ -112,6 +116,7 @@ async function decide(row,action){
 .request {padding:19px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .request-meta,.request small {font-size:13px;color:var(--muted)}
 .request-detail {justify-content:space-between;margin-top:10px}
+.review-line{margin-bottom:10px}
 .request-text {min-width:0;flex:1}
 .request-text p,.request-text small {margin-top:5px;display:block}
 .request-text .why {white-space:pre-line;color:#526787}
