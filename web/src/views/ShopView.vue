@@ -5,7 +5,10 @@ import { Check, Close, Document, Picture, Refresh, Search } from '@element-plus/
 import { api, errorMessage } from '../api/client.js'
 import { useShopImages } from '../api/shopImages.js'
 import { fmt, when } from '../domain.js'
-import { buttonLabel, newReceipt, cardsFor, categoriesFor, previewCatalog, mayApply, receiptKey, receipts, shopStates, sizeOf } from '../shop.js'
+import { buttonLabel, newReceipt, cardsFor, categoriesFor, previewCatalog, mayApply, receiptKey, receipts, shopStates } from '../shop.js'
+
+import { matching, pickOptions, labelOf } from '../products.js'
+import VariantPicker from '../components/VariantPicker.vue'
 
 // Only the authenticated management page mounts this component with adminPreview.
 const props=defineProps({adminPreview:Boolean,phonePreview:Boolean})
@@ -16,7 +19,7 @@ const items=ref([]), keyword=ref(''), category=ref(''), onlyAvailable=ref(false)
 const categories=computed(()=>categoriesFor(items.value))
 const cards=computed(()=>cardsFor(items.value,{category:category.value,keyword:keyword.value,onlyAvailable:onlyAvailable.value}))
 const denied=ref(false), loading=ref(false), problem=ref(''), ready=ref(false)
-const preview=ref(null), selecting=ref(null), applied=ref(null), chosen=ref(null)
+const preview=ref(null), selecting=ref(null), applied=ref(null), picks=ref({})
 const form=reactive({applicant:'',department:'',reason:'',quantity:1})
 const submitting=ref(false), formError=ref(''), recordOpen=ref(false), recordBusy=ref(false)
 const records=ref([]), recordError=ref(''), savedLocally=ref(true)
@@ -51,10 +54,16 @@ async function load(){
     ready.value=true
     lastLoad=Date.now()
     if(!categories.value.includes(category.value))category.value=''
-    if(preview.value)preview.value=cards.value.find(c=>c.key===preview.value.key)||null
-    if(selecting.value){
-      const variants=selecting.value.variants.map(v=>data.find(i=>i.id===v.id&&i.name===v.name)).filter(Boolean)
-      selecting.value=variants.length?{...selecting.value,variants}:null
+    for(const target of [preview,selecting]){
+      if(!target.value)continue
+      const previous=variant.value
+      target.value=cards.value.find(c=>c.key===target.value.key)||null
+      if(!target.value)continue
+      if(!pool.value.length)picks.value=pickOptions(target.value)
+      if(previous&&!target.value.variants.some(v=>v.id===previous.id&&v.name===previous.name)){
+        target.value=null
+        problem.value='所选规格已更新，请重新选择。'
+      }
     }
     fetchImages(data)
   } catch(e){
@@ -77,23 +86,29 @@ watch([keyword,category,onlyAvailable],()=>{
   if(props.adminPreview)shopRoot.value?.scrollTo(0,0)
   else if(window.scrollY>10)window.scrollTo(0,0)
 })
-const variant=computed(()=>selecting.value?.variants.find(i=>i.id===chosen.value))
+const active=computed(()=>selecting.value||preview.value)
+const pool=computed(()=>active.value?matching(active.value.variants,picks.value):[])
+const variant=computed(()=>pool.value.length===1?pool.value[0]:null)
+const picture=computed(()=>pool.value.find(i=>i.image_key)?.image_key||
+  active.value?.variants.find(i=>i.image_key&&i.color===picks.value.color)?.image_key||
+  (picks.value.color==null?active.value?.image_key:null))
+function pick(k,value){
+  picks.value=pickOptions(active.value,picks.value,k,value)
+  form.quantity=1;formError.value=''
+}
+function inspect(card){
+  picks.value=pickOptions(card)
+  preview.value=card
+}
 function start(card){
   if(!mayApply(card) || loading.value)return
+  if(!preview.value)picks.value=pickOptions(card)
   preview.value=null
-  chooseDefault(card)
   selecting.value=card
   Object.assign(form,{applicant:'',department:'',reason:'',quantity:1})
   formError.value=''
   previousPayload=''
   receipt=''
-}
-function chooseDefault(card){
-  const eligible=card.variants.filter(mayApply)
-  chosen.value=eligible.length===1?eligible[0].id:null
-}
-function selectVariant(item){
-  chosen.value=item.id;form.quantity=1;formError.value=''
 }
 function savedReceipts(){
   try { return receipts(JSON.stringify([...sessionReceipts,...receipts(localStorage.getItem(receiptKey))])) }
@@ -108,7 +123,7 @@ async function submit(){
   if(props.adminPreview||submitting.value)return
   const item=variant.value
   formError.value=''
-  if(!item){formError.value='请选择要申领的尺码';return}
+  if(!item){formError.value='请选择完整的商品规格';return}
   const payload={itemId:item.id,itemName:item.name,applicant:form.applicant.trim(),department:form.department.trim(),
     reason:form.reason.trim(),quantity:form.quantity}
   if(!payload.applicant||!payload.department||!payload.reason){formError.value='请填写姓名、部门和申领原因';return}
@@ -193,12 +208,13 @@ async function showRecords(){
         </div>
         <div v-else-if="cards.length" class="product-grid">
           <article v-for="card in cards" :key="card.key" class="product">
-            <button type="button" class="product-photo" :aria-label="'查看'+card.title" @click="preview=card">
+            <button type="button" class="product-photo" :aria-label="'查看'+card.title" @click="inspect(card)">
               <img v-if="images[card.image_key]" :src="images[card.image_key]" :alt="card.title" loading="lazy" decoding="async"/>
               <span v-else-if="!card.image_key||photoError" class="no-photo"><Picture/>{{card.image_key?'图片加载失败':'暂无图片'}}</span>
               <span v-else class="waiting"></span>
             </button>
-            <h2 :title="card.title" @click="preview=card"><button @click.stop="preview=card">{{card.title}}</button></h2>
+            <h2 :title="card.title" @click="inspect(card)"><button @click.stop="inspect(card)">{{card.variants.length===1?card.variants[0].name:card.title}}</button></h2>
+            <p class="variation-summary" v-if="card.variants.length>1">{{card.summary}}</p>
             <div class="product-foot">
               <span>库存 <strong>{{fmt(card.available)}}</strong></span>
               <button class="apply" :disabled="!mayApply(card)||loading" @click="start(card)">{{buttonLabel(card)}}</button>
@@ -214,18 +230,17 @@ async function showRecords(){
       </template>
     </main>
 
-    <el-dialog :append-to-body="adminPreview" :model-value="!!preview" :width="phonePreview?'366px':'530px'" title="货品图片" align-center @close="preview=null">
+    <el-dialog :append-to-body="adminPreview" :model-value="!!preview" :width="phonePreview?'366px':'530px'" title="商品详情" align-center @close="preview=null">
       <template v-if="preview">
         <div class="zoom-image">
-          <img v-if="images[preview.image_key]" :src="images[preview.image_key]" :alt="preview.title"/>
-          <span v-else>{{preview.image_key?'图片暂未加载':'暂无图片'}}</span>
+          <img v-if="images[picture]" :src="images[picture]" :alt="preview.title"/>
+          <span v-else>{{picture?'图片暂未加载':'暂无图片'}}</span>
         </div>
         <h3 class="zoom-name">{{preview.title}}</h3>
-        <div v-if="preview.variants.length>1" class="sizes zoom-sizes">
-          <span v-for="i in preview.variants" :key="i.id">{{sizeOf(i)}} · {{i.available}}{{i.enabled?'':' 暂不开放'}}</span>
-        </div>
-        <div class="product-foot"><span>库存 <strong>{{fmt(preview.available)}}</strong></span>
-          <button class="apply" :disabled="!mayApply(preview)||loading" @click="start(preview)">{{buttonLabel(preview)}}</button>
+        <VariantPicker v-if="preview.variants.length>1" :group="preview" :picks="picks" @pick="pick"/>
+        <p class="picked-info" v-if="variant">{{active.axes.length?labelOf(variant)+' · ':''}}{{mayApply(variant)?'可申领 '+fmt(variant.available):buttonLabel(variant)}}</p>
+        <div class="product-foot"><span>{{variant?'选中库存':'可用合计'}} <strong>{{fmt(pool.reduce((n,i)=>n+(i.enabled?i.available:0),0))}}</strong></span>
+          <button class="apply" :disabled="!pool.some(mayApply)||loading" @click="start(preview)">{{variant?buttonLabel(variant):!pool.some(mayApply)?buttonLabel(preview):'选择规格申领'}}</button>
         </div>
       </template>
     </el-dialog>
@@ -234,16 +249,10 @@ async function showRecords(){
       :show-close="!submitting" :close-on-click-modal="false" :close-on-press-escape="!submitting" @close="selecting=null">
       <form v-if="selecting" class="request-form" @submit.prevent="submit">
         <div class="selection">
-          <img v-if="images[selecting.image_key]" :src="images[selecting.image_key]" alt=""/>
-          <div><b>{{selecting.title}}</b><p v-if="variant">可申领 {{fmt(variant.available)}}</p></div>
+          <img v-if="images[picture]" :src="images[picture]" alt=""/>
+          <div><b>{{selecting.title}}</b><p v-if="variant">{{active.axes.length?labelOf(variant)+' · ':''}}{{mayApply(variant)?'可申领 '+fmt(variant.available):buttonLabel(variant)}}</p><p v-else>请选择商品规格</p></div>
         </div>
-        <fieldset v-if="selecting.variants.length>1" :disabled="submitting">
-          <legend>尺码</legend>
-          <div class="sizes">
-            <button v-for="i in selecting.variants" :key="i.id" type="button" :disabled="!mayApply(i)" :aria-pressed="i.id===chosen"
-              @click="selectVariant(i)">{{sizeOf(i)}} <small>{{mayApply(i)?i.available:buttonLabel(i)}}</small></button>
-          </div>
-        </fieldset>
+        <VariantPicker v-if="selecting.variants.length>1" :group="selecting" :picks="picks" request :locked="submitting" @pick="pick"/>
         <div class="person-fields">
           <label>姓名<el-input v-model="form.applicant" :disabled="adminPreview||submitting" maxlength="40" placeholder="请输入姓名" autocomplete="off"/></label>
           <label>部门<el-input v-model="form.department" :disabled="adminPreview||submitting" maxlength="60" placeholder="请输入部门" autocomplete="off"/></label>
@@ -254,7 +263,7 @@ async function showRecords(){
         <label>申领原因<el-input v-model="form.reason" type="textarea" :disabled="adminPreview||submitting" :rows="2" maxlength="200" show-word-limit placeholder="请简要说明用途"/></label>
         <p class="form-hint">{{adminPreview?'仅供预览，无法提交申领。':'管理员审批通过后预留库存，发放时确认出库。'}}</p>
         <p v-if="formError" role="alert" class="form-error">{{formError}}</p>
-        <button class="apply submit" type="submit" :disabled="adminPreview||submitting||loading">{{submitting?'提交中…':'提交申领'}}</button>
+        <button class="apply submit" type="submit" :disabled="adminPreview||submitting||loading||!mayApply(variant)">{{submitting?'提交中…':'提交申领'}}</button>
       </form>
     </el-dialog>
 

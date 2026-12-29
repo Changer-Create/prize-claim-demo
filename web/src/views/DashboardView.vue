@@ -1,4 +1,5 @@
 <script setup>
+import {groupProducts} from '../products.js'
 import { computed,ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Download, Upload } from '@element-plus/icons-vue'
@@ -12,7 +13,7 @@ const movement=ref()
 const router=useRouter()
 const total=k=>enabled.value.reduce((n,i)=>n+i[k],0)
 const stats=computed(()=>[
-  ['物品种类',enabled.value.length,''],
+  ['商品款数',groupProducts(enabled.value).length,''],
   ['实物库存',total('on_hand'),''],
   ['库存预留',total('reserved'),'reserved'],
   ['可用库存',total('available'),'']
@@ -57,7 +58,7 @@ function show(mode){
           <router-link to="/admin/inventory?mode=empty" class="alert-summary">
             <img v-if="unavailable.length" src="/stickers/check.webp" alt="立小麒检查库存" width="94" height="94"/>
             <img v-else src="/stickers/done.webp" alt="立小麒确认完成" width="94" height="94"/>
-            <span v-if="unavailable.length"><b>{{unavailable.length}}</b> 种物品暂无可用库存</span>
+            <span v-if="unavailable.length"><b>{{unavailable.length}}</b> 个规格暂无可用库存</span>
             <span v-else>{{enabled.length?'在用物品均可出库':'尚未建立物品档案'}}</span>
           </router-link>
           <router-link v-for="i in unavailable.slice(0,data.waiting_people?2:3)" :key="i.id" class="alert-row" :to="'/admin/inventory?item='+i.id">

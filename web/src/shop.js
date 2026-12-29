@@ -1,3 +1,4 @@
+import { groupProducts, sizes, alias, partsOf } from './products.js'
 export const shopCategories = ['立小麒','文化衫','联名周边','其他']
 export const shopStates = {
   PENDING:'待审批', APPROVED:'待发放', ISSUED:'已发放', REJECTED:'未通过', CANCELLED:'已撤销'
@@ -22,13 +23,8 @@ export function receipts(data) {
 export const mayApply = item => Boolean(item?.enabled && item.available>0)
 export const buttonLabel = item => !item?.enabled ? '暂不开放' : item.available>0 ? '申领' : '已领完'
 
-const sizes=['XXS','XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL']
 const normalize = s => String(s??'').normalize('NFKC').trim().toUpperCase()
-const alias = s => /^X{2,6}L$/.test(s) ? (s.length-1)+'XL' : s
-const sizeSuffix=/[（(](XXS|XS|S|M|L|X{1,6}L|[2-6]XL)[）)]$/i
-export function sizeOf(item) {
-  return alias(item.name.match(sizeSuffix)?.[1]?.toUpperCase() || '')
-}
+export const sizeOf=item=>partsOf(item).size
 export function matchesShop(item,keyword) {
   const words=normalize(keyword).split(/[\s,，、]+/).filter(Boolean)
   if (!words.length) return true
@@ -43,7 +39,7 @@ export function matchesShop(item,keyword) {
       if(match && /[男女红蓝粉白黑黄]/.test(match[1])){
         const prefix=match[1].replace(/款|色/g,'')
         if(/^[男女红蓝粉白黑鹅黄]+$/.test(prefix)){
-          return (!match[2]||sizeOf(item)===alias(match[2])) && [...prefix].every(c=>name.includes(c))
+          return (!match[2]||sizeOf(item)===alias(match[2])) && [...prefix].every(c=>(partsOf(item).spec+partsOf(item).color).includes(c))
         }
       }
     }
@@ -65,27 +61,12 @@ export function categoriesFor(items) {
   return [...new Set([...shopCategories.filter(c=>categories.includes(c)),...categories])]
 }
 
-// Merge sizes of one identical design only. Submission still references one actual SKU.
 export function cardsFor(items,{category='',keyword='',onlyAvailable=false}={}) {
-  const groups=new Map()
-  for(const item of items) {
-    if((category && item.category!==category) || (onlyAvailable && !mayApply(item)) || !matchesShop(item,keyword))continue
-    const size=sizeOf(item)
-    const title=size?item.name.replace(sizeSuffix,'').trim():item.name
-    const key=size ? JSON.stringify([title,item.unit,item.category,item.image_key]) : String(item.id)
-    let card=groups.get(key)
-    if(!card) {
-      card={key,title,image_key:item.image_key,unit:item.unit,enabled:false,available:0,total:0,variants:[]}
-      groups.set(key,card)
-    }
-    card.variants.push(item)
-    card.total+=item.available
-    if(item.enabled){ card.enabled=true; card.available+=item.available }
-  }
-  return [...groups.values()].map(c=>{
-    if(!c.enabled)c.available=c.total
-    if(c.variants.length===1)c.title=c.variants[0].name
-    else c.variants.sort((a,b)=>sizes.indexOf(sizeOf(a))-sizes.indexOf(sizeOf(b)))
-    return c
+  const visible=items.filter(item=>!item.private_owner_id && (!category||item.category===category)
+    && (!onlyAvailable||mayApply(item)) && matchesShop(item,keyword))
+  return groupProducts(visible).map(group=>{
+    const enabled=group.variants.filter(v=>v.enabled)
+    return {...group,enabled:enabled.length>0,total:group.available,
+      available:enabled.length?enabled.reduce((sum,v)=>sum+v.available,0):group.available}
   })
 }

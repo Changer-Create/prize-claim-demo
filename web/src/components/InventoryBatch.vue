@@ -46,7 +46,7 @@ function open(value,selection=[]){
   // Keep quantities and versions paired until the operator explicitly refreshes.
   stock.value=props.items.map(i=>({...i}))
   Object.assign(common,{kind:value==='IN'?'PURCHASE':value==='OUT'?'USE':'',party:'',note:''})
-  rows.value=selection.length?selection.map(i=>draft({itemId:i.id})):[draft()]
+  rows.value=selection.length?selection.map(i=>draft(value==='NEW'?i:{itemId:i.id})):[draft()]
   page.value=1
   text.value=feedback.value=error.value=lastBody=requestId=''
   review.value=attempted.value=uncertain.value=stale.value=false
@@ -64,6 +64,10 @@ function jump(n){
 function add(){
   if(rows.value.length>=maxLines)return
   rows.value.push(draft())
+  jump(rows.value.length)
+}
+function addVariant({name,category,spec,color,for_prize}){
+  rows.value.push(draft({name,category,spec,color,for_prize}))
   jump(rows.value.length)
 }
 function remove(n){
@@ -222,7 +226,7 @@ defineExpose({open})
             <span class="line-number">{{n}}</span>
             <template v-if="create">
               <label class="line-name"><span class="batch-required">物品名称</span><el-input v-model="r.name" maxlength="100" aria-required="true" :aria-label="'第'+n+'行物品名称'" placeholder="填写物品名称"/></label>
-              <label class="line-spec"><span>规格</span><el-input v-model="r.spec" maxlength="100" :aria-label="'第'+n+'行规格'" placeholder="颜色、尺寸等"/></label>
+              <label class="line-spec"><span>规格</span><el-input v-model="r.spec" maxlength="100" :aria-label="'第'+n+'行规格'" placeholder="如男款、500ml"/></label>
             </template>
             <label v-else class="line-name">
               <span class="batch-required">物品名称</span>
@@ -247,6 +251,11 @@ defineExpose({open})
               <el-button link type="primary" :aria-expanded="r.more" :aria-label="'第'+n+'行更多信息'" @click="r.more=!r.more">{{r.more?'收起':'更多'}}<component :is="r.more?ArrowUp:ArrowDown"/></el-button>
               <el-button link class="line-delete" :disabled="converting" :aria-label="'删除第'+n+'行'" :icon="Delete" @click="remove(n)"/>
             </div>
+          </div>
+          <div class="batch-options" v-if="create">
+            <label>颜色<el-input v-model="r.color" maxlength="24" :aria-label="'第'+n+'行颜色'" placeholder="如红色"/></label>
+            <label>尺码<el-input v-model="r.size" maxlength="20" :aria-label="'第'+n+'行尺码'" placeholder="如 XL"/></label>
+            <el-button link type="primary" :disabled="!r.name.trim()||rows.length>=maxLines" @click="addVariant(r)">添加同款规格</el-button>
           </div>
           <div v-if="r.more" class="batch-extra" :class="{creating:create}">
             <template v-if="create">
@@ -283,6 +292,9 @@ defineExpose({open})
   </el-dialog>
 </template>
 <style>
+.inventory-batch .batch-options{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.inventory-batch .batch-options label{display:flex;flex:1;gap:8px;align-items:center;white-space:nowrap;min-width:115px;max-width:210px;font-size:14px;color:var(--muted)}
+
 .el-dialog.inventory-batch {margin:clamp(12px,5vh,54px) auto;padding:0;display:flex;flex-direction:column;max-height:90dvh}
 .inventory-batch .el-dialog__header {padding:22px 26px 16px}
 .inventory-batch .el-dialog__body {min-height:0;display:flex}

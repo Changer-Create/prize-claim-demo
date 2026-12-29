@@ -1,3 +1,4 @@
+import { productName, variantKey } from './products.js'
 import { inbound, outbound, projectBalance } from './domain.js'
 import { completeName } from './recognizeInventory.js'
 
@@ -27,7 +28,7 @@ const norm=s=>s.trim().normalize('NFKC').toLowerCase()
 const labelKey=s=>norm(s).replace(/[()\s·]/g,'')
 export function newLine(mode,init={}){
   const row={
-    name:'',spec:'',category:'',for_prize:false,image:undefined,
+    name:'',spec:'',color:'',size:'',category:'',for_prize:false,image:undefined,
     quantity:mode==='NEW'?0:undefined,itemId:undefined,party:'',note:'',raw:'',warnings:[],candidates:[]
   }
   // Old paste formats are still parsed, but retired columns never enter the form or payload.
@@ -35,7 +36,7 @@ export function newLine(mode,init={}){
   return row
 }
 export function isBlank(row,mode){
-  return !row.raw&&!row.itemId&&!row.name&&!row.spec&&!row.category&&!row.note&&!row.party&&!row.image&&
+  return !row.raw&&!row.itemId&&!row.name&&!row.spec&&!row.color&&!row.size&&!row.category&&!row.note&&!row.party&&!row.image&&
     !row.for_prize&&(mode==='NEW'?row.quantity===0:row.quantity==null)
 }
 
@@ -43,6 +44,7 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
   const create=mode==='NEW'
   const index=new Map(items.map(i=>[i.id,i]))
   const names=new Set(items.map(i=>labelKey(i.name)))
+  const variants=new Set(create?items.map(i=>variantKey(i.name)):[])
   const seen=new Set()
   let total=0
   const lines=rows.map((row,n)=>{
@@ -57,11 +59,12 @@ export function checkBatch({mode,rows,items,kind,party='',note=''}){
     let body,after
     if(!valid(quantity,create?0:1))errors.push(row.warnings[0]||('请填写'+(create?'非负':'正')+'整数数量，上限 1 亿'))
     if(create){
-      const name=completeName(row),key=labelKey(name)
+      const name=(row.color||row.size)?productName(row):completeName(row),key=labelKey(name)
       if(!row.name.trim()||name.length>100||/[\u0000-\u001f]/.test(name))errors.push('请填写物品名称，含规格最多 100 字')
       else if(names.has(key))errors.push('已有同名物品，请登记入库或区分规格')
       else if(seen.has(key))errors.push('本批名称与规格重复，请合并数量')
-      if(key)seen.add(key)
+      else if(variants.has(variantKey(name)))errors.push('同款已有相同的规格、颜色和尺码')
+      if(key){seen.add(key);variants.add(variantKey(name))}
       if(row.category.trim().length>50)extraError('分类最多 50 字')
       body={name,category:row.category.trim(),opening:quantity,for_prize:row.for_prize,note:row.note.trim()}
       if(row.image)body.image=row.image

@@ -1,4 +1,6 @@
 <script setup>
+import { groupProducts } from '../products.js'
+import VariantList from '../components/VariantList.vue'
 import { computed, defineAsyncComponent, reactive, ref, onMounted, watch } from 'vue'
 import { useRoute,useRouter } from 'vue-router'
 import { Picture, Search, View, Monitor, Iphone, Close } from '@element-plus/icons-vue'
@@ -29,6 +31,7 @@ const {all:stock,loading,failed,load}=useStock()
 const all=computed(()=>stock.value.filter(i=>!i.private_owner_id))
 const {images,failed:photoError,fetchImages}=useShopImages()
 const listed=computed(()=>all.value.filter(i=>i.active&&i.shop_listed))
+const listedCount=computed(()=>groupProducts(listed.value,'shop_category').length)
 const categories=computed(()=>[...new Set([...shopCategories,...all.value.map(i=>i.shop_category).filter(Boolean)])])
 const filter=reactive({category:'',state:'',keyword:''})
 const filtered=computed(()=>all.value.filter(i=>
@@ -37,10 +40,15 @@ const filtered=computed(()=>all.value.filter(i=>
     || (filter.state==='paused' && i.shop_listed && !i.shop_enabled) || (filter.state==='missing' && !i.image_key)))
     .sort((a,b)=>Number(b.shop_listed)-Number(a.shop_listed)||a.shop_order-b.shop_order||a.id-b.id))
 const page=ref(1), pageSize=20
-const rows=computed(()=>filtered.value.slice((page.value-1)*pageSize,page.value*pageSize))
+const products=computed(()=>groupProducts(filtered.value,'shop_category'))
+const openedKey=ref(null)
+const opened=computed(()=>products.value.find(g=>g.key===openedKey.value))
+const pageGroups=computed(()=>products.value.slice((page.value-1)*pageSize,page.value*pageSize))
+const rows=computed(()=>pageGroups.value.flatMap(g=>g.variants))
+const listing=computed(()=>pageGroups.value.map(g=>g.variants.length===1?g.variants[0]:g))
 const editor=ref(false), busy=ref(false), converting=ref(false), form=reactive({})
 watch(filter,()=>page.value=1)
-watch(filtered,items=>page.value=Math.min(page.value,Math.ceil(items.length/pageSize)||1))
+watch(products,items=>page.value=Math.min(page.value,Math.ceil(items.length/pageSize)||1))
 watch([rows,tab],()=>{if(tab.value==='goods')fetchImages(rows.value)})
 watch(all,value=>{
   if(!route.query.item||!value.length)return
@@ -89,7 +97,7 @@ async function save(){
     <section class="data-panel">
       <nav aria-label="橱窗管理" class="admin-tabs">
         <button :aria-pressed="tab==='inbox'" @click="changeTab('inbox')">申领处理 <span v-if="pending">待审批 {{pending}}</span></button>
-        <button :aria-pressed="tab==='goods'" @click="changeTab('goods')">上架管理 <span>{{listed.length}} 个规格</span></button>
+        <button :aria-pressed="tab==='goods'" @click="changeTab('goods')">上架管理 <span>{{listedCount}} 款 · {{listed.length}} 个规格</span></button>
       </nav>
       <ShopInbox ref="inbox" v-show="tab==='inbox'" @count="pending=$event" @updated="load"/>
       <div v-if="tab==='goods'">
@@ -107,7 +115,17 @@ async function save(){
         <div v-else class="table-wrap listing-table" v-loading="loading">
           <table class="simple-table">
             <thead><tr><th>货品名称</th><th>橱窗分类</th><th>可用库存</th><th>申领预留</th><th>上架状态</th><th>操作</th></tr></thead>
-            <tbody><tr v-for="i in rows" :key="i.id">
+            <tbody><tr v-for="i in listing" :key="i.key??i.id">
+              <template v-if="i.variants">
+                <td><button class="goods-cell name-link" @click="openedKey=i.key">
+                  <img v-if="images[i.image_key]" :src="images[i.image_key]" alt=""><span v-else class="thumb"><Picture/></span>
+                  <span>{{i.title}}<small>{{i.summary}}</small></span></button></td>
+                <td>{{i.category}}</td><td><b>{{fmt(i.available)}}</b></td><td>{{fmt(i.shop_reserved)}}</td>
+                <td><span :class="{visible:i.listed}">{{!i.listed?'未上架':i.listed===i.variants.length?'已上架':'部分上架'}}</span>
+                  <small>{{i.listed}} / {{i.variants.length}} 个规格</small></td>
+                <td><button class="name-link" @click="openedKey=i.key">管理规格</button></td>
+              </template>
+              <template v-else>
               <td><button class="goods-cell name-link" @click="open(i)">
                 <img v-if="images[i.image_key]" :src="images[i.image_key]" alt=""/><span v-else class="thumb"><Picture/></span>
                 <span>{{i.name}}</span></button></td>
@@ -115,11 +133,12 @@ async function save(){
               <td><span :class="{visible:i.shop_listed}">{{!i.active?'已停用':i.shop_listed?'已上架':'未上架'}}</span>
                 <small v-if="i.shop_listed">{{!i.shop_enabled?'暂停申领':i.available>0?'允许申领':'已领完'}}</small></td>
               <td><button class="name-link" @click="open(i)">图片与设置</button></td>
+              </template>
             </tr></tbody>
           </table>
           <p v-if="!rows.length&&!loading" class="empty-panel">没有符合条件的货品</p>
         </div>
-        <el-pagination v-if="filtered.length>pageSize" v-model:current-page="page" :total="filtered.length" :page-size="pageSize" layout="prev,pager,next"/>
+        <el-pagination v-if="products.length>pageSize" v-model:current-page="page" :total="products.length" :page-size="pageSize" layout="prev,pager,next"/>
       </div>
     </section>
 
@@ -143,6 +162,7 @@ async function save(){
       </div>
     </el-dialog>
 
+    <VariantList :group="opened" shop :images="images" @close="openedKey=null" @edit="open"/>
     <el-dialog v-model="editor" title="图片与橱窗设置" width="460px" destroy-on-close @closed="!editor&&(form.image=undefined)" align-center :close-on-click-modal="false" :show-close="!busy&&!converting" :close-on-press-escape="!busy&&!converting">
       <h3>{{form.name}}</h3>
       <p class="admin-hint">可用 {{form.available}}</p>

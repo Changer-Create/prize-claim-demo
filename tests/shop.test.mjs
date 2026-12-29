@@ -19,7 +19,7 @@ test('分类、搜索和可申领筛选组合，尺码精确匹配',()=>{
   assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'C-001'),false)
   assert.equal(matchesShop({name:'帆布包',sku:'C-001'},'帆布'),true)
 })
-test('型号按名称、单位、分类、照片分组，库存和状态不混算',()=>{
+test('同款不同照片合并，单位和分类隔离，库存和状态不混算',()=>{
   const cards=cardsFor(items)
   assert.equal(cards.length,2)
   assert.deepEqual(cards[0].variants.map(sizeOf),['M','L','XL','2XL'])
@@ -29,7 +29,10 @@ test('型号按名称、单位、分类、照片分组，库存和状态不混�
   assert.equal(buttonLabel(cardsFor(items,{keyword:'M'})[0]),'暂不开放')
   assert.equal(buttonLabel(cardsFor(items,{keyword:'L'})[0]),'已领完')
   assert.equal(mayApply(cards[0]),true)
-  for(const extra of [{image_key:'other'},{category:'基础款'},{unit:'箱'}]){
+  const changed=cardsFor([...items,{...shirt('3XL',3),image_key:'other'}])
+  assert.equal(changed.length,2)
+  assert.equal(changed[0].variants.at(-1).image_key,'other')
+  for(const extra of [{category:'基础款'},{unit:'箱'}]){
     assert.equal(cardsFor([...items,{...shirt('3XL',3),...extra}]).length,3)
   }
 })

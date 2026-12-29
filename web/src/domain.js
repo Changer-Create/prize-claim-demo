@@ -1,3 +1,4 @@
+import { matchesShop } from './shop.js'
 export const kinds = {
   OPENING:'期初入库', PURCHASE:'采购入库', RETURN:'退回入库', OTHER_IN:'其他入库',
   USE:'内部领用', GIFT:'对外赠送', SALE:'销售出库', DAMAGE:'报损出库', OTHER_OUT:'其他出库',
@@ -26,7 +27,7 @@ export function filterItems(items, {text='',category='',mode=''}) {
     && (mode!=='private' || !!i.private_owner_id) && (mode!=='shared' || !i.private_owner_id)
     && (mode!=='empty' || isUnavailable(i)) && (mode!=='prizes' || i.for_prize)
     && (mode!=='regular' || !i.for_prize) && (mode!=='reserved' || i.reserved>0)
-    && [i.name,i.category,i.note].some(field=>String(field || '').toLowerCase().includes(word)))
+    && (matchesShop({...i,shop_category:''},word)||String(i.note||'').toLowerCase().includes(word)))
 }
 export function projectBalance(item,mode,quantity) {
   const onHand=mode==='COUNT' ? quantity : item.on_hand + (mode==='IN' ? quantity : -quantity)
